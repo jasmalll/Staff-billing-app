@@ -73,8 +73,8 @@ jobs:
             exit 1
           fi
 
-          flutter build apk --release \\
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \\
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 
       - name: Upload APK
