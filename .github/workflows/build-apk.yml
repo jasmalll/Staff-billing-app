@@ -61,8 +61,20 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          flutter build apk --release \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+          # Fail early instead of silently producing an offline-only APK.
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::SUPABASE_URL and SUPABASE_ANON_KEY GitHub Actions secrets must both be configured."
+            exit 1
+          fi
+
+          # Supabase.initialize requires the project root URL, not /rest/v1.
+          if [[ ! "$SUPABASE_URL" =~ ^https://[A-Za-z0-9-]+\.supabase\.co$ ]]; then
+            echo "::error::SUPABASE_URL must be the HTTPS Supabase project root URL without a path."
+            exit 1
+          fi
+
+          flutter build apk --release \\
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \\
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 
       - name: Upload APK

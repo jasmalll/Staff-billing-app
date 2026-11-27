@@ -5,31 +5,70 @@ import '../models/catering_bill.dart';
 import '../models/other_models.dart';
 
 /// Optional cloud layer. Local storage remains the source of truth until the
-/// app is configured with Supabase URL/anon key and a supervisor signs in.
+/// app is configured with a Supabase project URL/publishable key and a
+/// supervisor signs in.
 class SupabaseService {
   SupabaseService._();
 
-  static const String _url = 'https://xeorjokhifalfrgcxxst.supabase.co/rest/v1/';
-  static const String _anonKey = 'sb_publishable_xkVHY7uv4pvxhiX8ljGqcg_I9nKVXOI';
+  // Supabase configuration from GitHub Actions
+  static const String _url =
+      String.fromEnvironment('SUPABASE_URL');
+
+  static const String _publishableKey =
+      String.fromEnvironment('SUPABASE_ANON_KEY');
   static bool _initialized = false;
 
-  static bool get isConfigured => _url.isNotEmpty && _anonKey.isNotEmpty;
+  static bool get isConfigured {
+    final uri = Uri.tryParse(_url);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.path.isEmpty &&
+        uri.query.isEmpty &&
+        uri.fragment.isEmpty &&
+        _publishableKey.isNotEmpty;
+  }
+
   static bool get isInitialized => _initialized;
-  static bool get isSignedIn => _initialized && Supabase.instance.client.auth.currentSession != null;
+  static bool get isSignedIn =>
+      _initialized && Supabase.instance.client.auth.currentSession != null;
   static SupabaseClient get client => Supabase.instance.client;
 
   static Future<void> initialize() async {
-    if (!isConfigured || _initialized) return;
-    await Supabase.initialize(url: _url, anonKey: _anonKey);
+    if (_initialized) return;
+
+    // No credentials means intentional local/offline mode.
+    if (_url.isEmpty && _publishableKey.isEmpty) return;
+
+    if (!isConfigured) {
+      throw StateError(
+        'Invalid Supabase build configuration. SUPABASE_URL must be the '
+        'HTTPS project root URL (without /rest/v1), and SUPABASE_ANON_KEY '
+        'must contain the publishable/legacy anon key.',
+      );
+    }
+
+    // supabase_flutter 2.x accepts the Supabase publishable key through its
+    // legacy anonKey parameter. The key itself is not a service-role secret.
+    await Supabase.initialize(url: _url, anonKey: _publishableKey);
     _initialized = true;
   }
 
-  static Future<AuthResponse> signIn({required String email, required String password}) async {
+  static Future<AuthResponse> signIn({
+    required String email,
+    required String password,
+  }) async {
     _requireInitialized();
-    return client.auth.signInWithPassword(email: email.trim(), password: password);
+    return client.auth.signInWithPassword(
+      email: email.trim(),
+      password: password,
+    );
   }
 
-  static Future<AuthResponse> signUp({required String email, required String password}) async {
+  static Future<AuthResponse> signUp({
+    required String email,
+    required String password,
+  }) async {
     _requireInitialized();
     return client.auth.signUp(email: email.trim(), password: password);
   }
@@ -44,7 +83,10 @@ class SupabaseService {
     final user = client.auth.currentUser!;
     final orgId = user.appMetadata['org_id'];
     if (orgId == null) {
-      throw StateError('Supabase user is missing org_id metadata; assign the supervisor organization before syncing.');
+      throw StateError(
+        'Supabase user is missing org_id metadata; assign the supervisor '
+        'organization before syncing.',
+      );
     }
     await client.from('event_bills').upsert({
       'event_date': _dateOnly(bill.date),
@@ -59,7 +101,9 @@ class SupabaseService {
   static Future<void> syncMasterStaff(Map<String, dynamic> staff) async {
     if (!isSignedIn) return;
     final orgId = _organizationId;
-    if (orgId == null) throw StateError('Supabase user is missing org_id metadata.');
+    if (orgId == null) {
+      throw StateError('Supabase user is missing org_id metadata.');
+    }
     await client.from('master_staff').upsert({
       'organization_id': orgId,
       'name': staff['name']?.toString() ?? '',
@@ -73,7 +117,9 @@ class SupabaseService {
   static Future<void> syncInventory(InventoryState state) async {
     if (!isSignedIn) return;
     final orgId = _organizationId;
-    if (orgId == null) throw StateError('Supabase user is missing org_id metadata.');
+    if (orgId == null) {
+      throw StateError('Supabase user is missing org_id metadata.');
+    }
     await client.from('inventory_counts').upsert({
       'organization_id': orgId,
       'catalog_payload': state.toMap(),
@@ -84,7 +130,9 @@ class SupabaseService {
   static Future<void> syncSettlement(EventSettlement settlement) async {
     if (!isSignedIn) return;
     final orgId = _organizationId;
-    if (orgId == null) throw StateError('Supabase user is missing org_id metadata.');
+    if (orgId == null) {
+      throw StateError('Supabase user is missing org_id metadata.');
+    }
     await client.from('event_settlements').upsert({
       'event_date': settlement.eventDate,
       'organization_id': orgId,
@@ -94,20 +142,31 @@ class SupabaseService {
     }, onConflict: 'organization_id,event_date');
   }
 
-
   static Future<void> deleteMasterStaff(String phone) async {
     if (!isSignedIn) return;
     final orgId = _organizationId;
-    if (orgId == null) throw StateError('Supabase user is missing org_id metadata.');
-    await client.from('master_staff').delete().eq('organization_id', orgId).eq('phone', phone);
+    if (orgId == null) {
+      throw StateError('Supabase user is missing org_id metadata.');
+    }
+    await client
+        .from('master_staff')
+        .delete()
+        .eq('organization_id', orgId)
+        .eq('phone', phone);
   }
 
   static Future<void> deleteBill(String eventDate) async {
     if (!isSignedIn) return;
     final orgId = _organizationId;
-    if (orgId == null) throw StateError('Supabase user is missing org_id metadata.');
+    if (orgId == null) {
+      throw StateError('Supabase user is missing org_id metadata.');
+    }
     // The schema cascades related event settlements when the event bill is removed.
-    await client.from('event_bills').delete().eq('organization_id', orgId).eq('event_date', eventDate);
+    await client
+        .from('event_bills')
+        .delete()
+        .eq('organization_id', orgId)
+        .eq('event_date', eventDate);
   }
 
   static Future<List<CateringBill>> fetchBills() async {
@@ -117,7 +176,9 @@ class SupabaseService {
     for (final row in rows) {
       final payload = row['bill_payload'];
       if (payload is Map) {
-        try { result.add(CateringBill.fromMap(Map<String, dynamic>.from(payload))); } catch (_) {}
+        try {
+          result.add(CateringBill.fromMap(Map<String, dynamic>.from(payload)));
+        } catch (_) {}
       }
     }
     return result;
@@ -125,7 +186,11 @@ class SupabaseService {
 
   static Future<InventoryState?> fetchInventory() async {
     if (!isSignedIn) return null;
-    final row = await client.from('inventory_counts').select('catalog_payload,updated_at').limit(1).maybeSingle();
+    final row = await client
+        .from('inventory_counts')
+        .select('catalog_payload,updated_at')
+        .limit(1)
+        .maybeSingle();
     if (row == null || row['catalog_payload'] is! Map) return null;
     final payload = Map<String, dynamic>.from(row['catalog_payload'] as Map);
     payload.putIfAbsent('updatedAt', () => row['updated_at']?.toString());
@@ -134,12 +199,19 @@ class SupabaseService {
 
   static Future<List<EventSettlement>> fetchSettlements() async {
     if (!isSignedIn) return [];
-    final rows = await client.from('event_settlements').select('settlement_payload');
+    final rows =
+        await client.from('event_settlements').select('settlement_payload');
     final result = <EventSettlement>[];
     for (final row in rows) {
       final payload = row['settlement_payload'];
       if (payload is Map) {
-        try { result.add(EventSettlement.fromJson(_encodeMap(Map<String, dynamic>.from(payload)))); } catch (_) {}
+        try {
+          result.add(
+            EventSettlement.fromJson(
+              _encodeMap(Map<String, dynamic>.from(payload)),
+            ),
+          );
+        } catch (_) {}
       }
     }
     return result;
@@ -147,14 +219,18 @@ class SupabaseService {
 
   static Future<List<Map<String, dynamic>>> fetchMasterStaff() async {
     if (!isSignedIn) return [];
-    final rows = await client.from('master_staff').select('name,phone,default_wage,category,updated_at');
-    return rows.map((row) => <String, dynamic>{
-      'name': row['name'],
-      'phone': row['phone'],
-      'defaultWage': row['default_wage'],
-      'category': row['category'],
-      'updatedAt': row['updated_at'],
-    }).toList();
+    final rows = await client
+        .from('master_staff')
+        .select('name,phone,default_wage,category,updated_at');
+    return rows
+        .map((row) => <String, dynamic>{
+              'name': row['name'],
+              'phone': row['phone'],
+              'defaultWage': row['default_wage'],
+              'category': row['category'],
+              'updatedAt': row['updated_at'],
+            })
+        .toList();
   }
 
   static String _encodeMap(Map<String, dynamic> map) {
@@ -171,6 +247,11 @@ class SupabaseService {
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
   static void _requireInitialized() {
-    if (!_initialized) throw StateError('Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY at build time.');
+    if (!_initialized) {
+      throw StateError(
+        'Supabase is not initialized. Confirm the SUPABASE_URL and '
+        'SUPABASE_ANON_KEY GitHub Actions secrets and rebuild the APK.',
+      );
+    }
   }
 }
