@@ -98,20 +98,65 @@ class SupabaseService {
     }, onConflict: 'organization_id,event_date');
   }
 
+  /// Upload one staff record. Errors are intentionally propagated to the caller.
   static Future<void> syncMasterStaff(Map<String, dynamic> staff) async {
-    if (!isSignedIn) return;
-    final orgId = _organizationId;
-    if (orgId == null) {
-      throw StateError('Supabase user is missing org_id metadata.');
+    await syncMasterStaffDirectory([staff]);
+  }
+
+  /// Upload the complete local directory in one request and verify that the
+  /// database returned every submitted row. Never silently treat sign-in as sync.
+  static Future<int> syncMasterStaffDirectory(
+    List<Map<String, dynamic>> staffDirectory,
+  ) async {
+    if (!isSignedIn) {
+      throw StateError('Not signed in to Supabase. Sign in and try again.');
     }
-    await client.from('master_staff').upsert({
-      'organization_id': orgId,
-      'name': staff['name']?.toString() ?? '',
-      'phone': staff['phone']?.toString() ?? '',
-      'default_wage': (staff['defaultWage'] as num?)?.toDouble() ?? 430.0,
-      'category': staff['category']?.toString() ?? 'BOY',
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }, onConflict: 'organization_id,phone');
+    final orgId = _organizationId;
+    final orgIdText = orgId?.toString().trim() ?? '';
+    final uuidPattern = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+    if (!uuidPattern.hasMatch(orgIdText)) {
+      throw StateError(
+        'Cloud account is missing a valid app_metadata.org_id UUID. Set this trusted value in Supabase Auth for the supervisor account, then sign out and sign in again.',
+      );
+    }
+    if (staffDirectory.isEmpty) return 0;
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    final rows = <Map<String, dynamic>>[];
+    final seenPhones = <String>{};
+    for (final staff in staffDirectory) {
+      final phone = (staff['phone']?.toString() ?? '').replaceAll(RegExp(r'\D'), '');
+      if (phone.isEmpty) {
+        throw StateError('A staff member has no phone number. Add a phone number before cloud sync.');
+      }
+      final normalizedPhone = phone.length == 12 && phone.startsWith('91')
+          ? phone.substring(2)
+          : (phone.length == 11 && phone.startsWith('0') ? phone.substring(1) : phone);
+      if (!seenPhones.add(normalizedPhone)) {
+        throw StateError('Duplicate staff phone number found: $normalizedPhone. Fix duplicates before syncing.');
+      }
+      final wageValue = staff['defaultWage'];
+      final wage = wageValue is num
+          ? wageValue.toDouble()
+          : (double.tryParse(wageValue?.toString() ?? '') ?? 430.0);
+      rows.add({
+        'organization_id': orgIdText,
+        'name': staff['name']?.toString().trim() ?? '',
+        'phone': normalizedPhone,
+        'default_wage': wage,
+        'category': staff['category']?.toString() ?? 'BOY',
+        'updated_at': staff['updatedAt']?.toString() ?? now,
+      });
+    }
+
+    final savedRows = await client
+        .from('master_staff')
+        .upsert(rows, onConflict: 'organization_id,phone')
+        .select('phone');
+    if (savedRows.length != rows.length) {
+      throw StateError('Supabase confirmed ${savedRows.length} of ${rows.length} staff records. Check table permissions and RLS policies.');
+    }
+    return savedRows.length;
   }
 
   static Future<void> syncInventory(InventoryState state) async {

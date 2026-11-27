@@ -38,7 +38,15 @@ class _OtherScreenState extends State<OtherScreen> {
   }
 
   Future<void> _initialize() async {
-    if (SupabaseService.isSignedIn) await _syncLocalDataToCloud();
+    String? cloudSyncError;
+    var syncedStaffCount = 0;
+    if (SupabaseService.isSignedIn) {
+      try {
+        syncedStaffCount = await _syncLocalDataToCloud();
+      } catch (error) {
+        cloudSyncError = error.toString();
+      }
+    }
     final results = await Future.wait([
       StorageService.getInventoryState(),
       StorageService.getAllBills(),
@@ -52,6 +60,15 @@ class _OtherScreenState extends State<OtherScreen> {
       _loading = false;
     });
     await _loadSettlementForDate(_selectedDate);
+    if (mounted && cloudSyncError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cloud sync failed: $cloudSyncError'), duration: const Duration(seconds: 8)),
+      );
+    } else if (mounted && SupabaseService.isSignedIn && syncedStaffCount > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cloud sync complete: $syncedStaffCount staff records uploaded and verified.')),
+      );
+    }
   }
 
   void _onRestoredDataChanged() {
@@ -210,14 +227,16 @@ class _OtherScreenState extends State<OtherScreen> {
     try {
       await SupabaseService.signIn(email: email, password: password);
       await _initialize();
-      if (mounted) { setState(() {}); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Signed in. Local data sync attempted.'))); }
+      if (mounted) setState(() {});
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cloud sign-in/sync failed: $error')));
     }
   }
 
-  Future<void> _syncLocalDataToCloud() async {
-    if (!SupabaseService.isSignedIn) return;
+  Future<int> _syncLocalDataToCloud() async {
+    if (!SupabaseService.isSignedIn) {
+      throw StateError('Not signed in to Supabase.');
+    }
     // Pull first so a fresh device can recover cloud records before pushing its defaults.
     try {
       for (final bill in await SupabaseService.fetchBills()) {
@@ -233,11 +252,12 @@ class _OtherScreenState extends State<OtherScreen> {
         await StorageService.mergeCloudSettlement(settlement);
       }
     } catch (_) {}
-    try {
-      for (final staff in await SupabaseService.fetchMasterStaff()) {
-        await StorageService.mergeCloudMasterStaff(staff);
-      }
-    } catch (_) {}
+    // Staff pull is not optional: surface RLS/schema/network errors rather than
+    // claiming that cloud sync succeeded when the remote directory was unreadable.
+    final cloudStaff = await SupabaseService.fetchMasterStaff();
+    for (final staff in cloudStaff) {
+      await StorageService.mergeCloudMasterStaff(staff);
+    }
 
     final latestByDate = <String, CateringBill>{};
     for (final bill in await StorageService.getAllBills()) {
@@ -252,11 +272,17 @@ class _OtherScreenState extends State<OtherScreen> {
     for (final settlement in await StorageService.getAllSettlements()) {
       try { await SupabaseService.syncSettlement(settlement); } catch (_) {}
     }
-    for (final staff in await StorageService.getMasterStaffDirectory()) {
-      try { await SupabaseService.syncMasterStaff(staff); } catch (_) {}
-    }
+    final localStaff = await StorageService.getMasterStaffDirectory();
+    final syncedStaffCount = await SupabaseService.syncMasterStaffDirectory(localStaff);
     // Flush durable writes that previously failed or were made while offline/signed out.
     await StorageService.flushPendingCloudSync();
+
+    // Read-after-write verification catches RLS, wrong-org, and incomplete uploads.
+    final verifiedCloudStaff = await SupabaseService.fetchMasterStaff();
+    if (verifiedCloudStaff.length < syncedStaffCount) {
+      throw StateError('Upload returned success, but only ${verifiedCloudStaff.length} staff records are visible in the cloud. Expected at least $syncedStaffCount. Check organization_id and RLS policies.');
+    }
+    return syncedStaffCount;
   }
 
   Future<void> _addMasterItem() async {
