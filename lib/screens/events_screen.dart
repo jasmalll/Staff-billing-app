@@ -172,7 +172,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   Future<void> _showSpCpWageBreakdown(CateringBill event) async {
     final staff = [...event.spList, ...event.cpList];
-    if (staff.isEmpty) {
+    if (staff.isEmpty && event.hostingCount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('This event has no SP or CP staff.')),
       );
@@ -198,6 +198,14 @@ class _EventsScreenState extends State<EventsScreen> {
                       : ((saved['settingBillAmount'] as num?)?.toDouble() ?? 0.0)),
             };
     }
+
+    final savedHosting = event.spCpWageBreakdown.where((e) => e['staffKey'] == '__hosting__').firstOrNull;
+    final hostingRow = <String, dynamic>{
+      'staffKey': '__hosting__',
+      'staffName': savedHosting?['staffName']?.toString() ?? 'Hosting',
+      'manualTotal': (savedHosting?['manualTotal'] as num?)?.toDouble() ?? 0.0,
+    };
+    final hasHosting = event.hostingCount > 0;
 
     const background = Color(0xFF080B0A);
     const surface = Color(0xFF111614);
@@ -227,10 +235,13 @@ class _EventsScreenState extends State<EventsScreen> {
               (sum, item) => sum + ((item['amount'] as num?)?.toDouble() ?? 0),
             );
             final setting = (row['settingBillAmount'] as num?)?.toDouble() ?? 0;
-            return person.getEffectiveWage() + person.getCalculatedTa(event.taMultiplier) + extras + setting;
+            final calculated = person.getEffectiveWage() + person.getCalculatedTa(event.taMultiplier) + extras + setting;
+            return (row['manualTotal'] as num?)?.toDouble() ?? calculated;
           }
 
-          final grandTotal = staff.fold<double>(0, (sum, person) => sum + rowTotal(person));
+          double staffTotal() => staff.fold<double>(0, (sum, person) => sum + rowTotal(person));
+          double hostingTotal() => hasHosting ? ((hostingRow['manualTotal'] as num?)?.toDouble() ?? 0.0) : 0.0;
+          final grandTotal = staffTotal() + hostingTotal();
           final screenHeight = MediaQuery.of(ctx).size.height;
 
           Widget staffCard(StaffItem person) {
@@ -239,7 +250,6 @@ class _EventsScreenState extends State<EventsScreen> {
             final expenses = row['expenses'] as List<Map<String, dynamic>>;
             final wage = person.getEffectiveWage();
             final ta = person.getCalculatedTa(event.taMultiplier);
-            final wageTa = wage + ta;
 
             return Container(
               margin: const EdgeInsets.only(bottom: 11),
@@ -288,7 +298,7 @@ class _EventsScreenState extends State<EventsScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          _money(wageTa),
+                          _money(rowTotal(person)),
                           style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
                         ),
                       ],
@@ -473,11 +483,61 @@ class _EventsScreenState extends State<EventsScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         const Text('TOTAL  ', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
-                        Text(_money(rowTotal(person)), style: const TextStyle(color: mint, fontSize: 15, fontWeight: FontWeight.w900)),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () async {
+                            final edited = await _editBreakdownAmount(rowTotal(person), 'Total · ${person.name}');
+                            if (edited != null) setDialogState(() => row['manualTotal'] = edited);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(_money(rowTotal(person)), style: const TextStyle(color: mint, fontSize: 15, fontWeight: FontWeight.w900)),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.edit_rounded, color: mint, size: 13),
+                            ]),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
+              ),
+            );
+          }
+
+          Widget hostingCard() {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 11),
+              decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: border)),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const CircleAvatar(backgroundColor: Color(0x223FE0B4), child: Icon(Icons.person_pin_circle_rounded, color: mint)),
+                    const SizedBox(width: 10),
+                    Expanded(child: TextFormField(
+                      key: const ValueKey('spcp-hosting-name'),
+                      initialValue: hostingRow['staffName']?.toString() ?? 'Hosting',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                      decoration: const InputDecoration(labelText: 'Hosting Name', isDense: true),
+                      onChanged: (value) => hostingRow['staffName'] = value.trim(),
+                    )),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () async {
+                        final edited = await _editBreakdownAmount(hostingTotal(), 'Hosting Total');
+                        if (edited != null) setDialogState(() => hostingRow['manualTotal'] = edited);
+                      },
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(_money(hostingTotal()), style: const TextStyle(color: mint, fontSize: 16, fontWeight: FontWeight.w900)),
+                        const SizedBox(width: 4), const Icon(Icons.edit_rounded, color: mint, size: 13),
+                      ]),
+                    ),
+                  ]),
+                  const SizedBox(height: 5),
+                  const Text('Hosting amount · tap the total to edit', style: TextStyle(color: muted, fontSize: 11)),
+                ]),
               ),
             );
           }
@@ -546,7 +606,7 @@ class _EventsScreenState extends State<EventsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('TOTAL STAFF', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
-                              Text('${staff.length}', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                              Text('${staff.length + (hasHosting ? 1 : 0)}', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                             ],
                           ),
                           const SizedBox(width: 14),
@@ -575,7 +635,7 @@ class _EventsScreenState extends State<EventsScreen> {
                       children: [
                         const Text('STAFF BREAKDOWN', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
                         const Spacer(),
-                        Text('${staff.length} MEMBERS', style: const TextStyle(color: mint, fontSize: 10, fontWeight: FontWeight.w800)),
+                        Text('${staff.length + (hasHosting ? 1 : 0)} MEMBERS', style: const TextStyle(color: mint, fontSize: 10, fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ),
@@ -583,8 +643,8 @@ class _EventsScreenState extends State<EventsScreen> {
                     child: ListView.builder(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: staff.length,
-                      itemBuilder: (context, index) => staffCard(staff[index]),
+                      itemCount: staff.length + (hasHosting ? 1 : 0),
+                      itemBuilder: (context, index) => index < staff.length ? staffCard(staff[index]) : hostingCard(),
                     ),
                   ),
                   Container(
@@ -630,15 +690,55 @@ class _EventsScreenState extends State<EventsScreen> {
                                     );
                                     return;
                                   }
-                                  event.spCpWageBreakdown = rows.values.map((row) => Map<String, dynamic>.from(row)).toList();
+                                  event.spCpWageBreakdown = [
+                                    ...rows.values.map((row) => Map<String, dynamic>.from(row)),
+                                    if (hasHosting) Map<String, dynamic>.from(hostingRow),
+                                  ];
                                   await StorageService.saveBill(event);
+
+                                  String amount(num value) => NumberFormat('#,##,##0.##').format(value);
                                   final lines = <String>[];
+                                  final eventTitle = event.auditoriumName.trim().isNotEmpty ? event.auditoriumName.trim() : event.eventName.trim();
+                                  if (eventTitle.isNotEmpty) lines.add('*${eventTitle.toUpperCase()}*');
+                                  if (lines.isNotEmpty) lines.add('');
                                   for (final person in staff) {
-                                    lines.add('${person.name} :- ${_money(rowTotal(person)).replaceFirst('₹', '')}');
+                                    lines.add('${person.name} :- ${amount(rowTotal(person))}');
+                                  }
+                                  if (hasHosting) {
+                                    final hostingName = (hostingRow['staffName']?.toString().trim().isNotEmpty ?? false)
+                                        ? hostingRow['staffName'].toString().trim()
+                                        : 'Hosting';
+                                    final label = hostingName.toLowerCase().contains('hosting') ? hostingName : '$hostingName (Hosting)';
+                                    lines.add('$label :- ${amount(hostingTotal())}');
+                                  }
+                                  final spCpTotal = grandTotal;
+                                  lines.add('');
+                                  lines.add('*SP AND CP TOTAL :- ${amount(spCpTotal)}*');
+
+                                  final boys = event.boys;
+                                  double boysTotal = 0;
+                                  if (boys.isNotEmpty) {
+                                    lines.add('');
+                                    lines.add('*Boys*');
+                                    final effectiveGroupSize = event.groupSize > 0 ? event.groupSize : 10;
+                                    for (int i = 0; i < boys.length; i += effectiveGroupSize) {
+                                      final end = (i + effectiveGroupSize < boys.length) ? i + effectiveGroupSize : boys.length;
+                                      final batch = boys.sublist(i, end);
+                                      final groupNumber = (i ~/ effectiveGroupSize) + 1;
+                                      final groupTotal = batch.fold<double>(0, (sum, boy) => sum + boy.getTotal(event.taMultiplier));
+                                      boysTotal += groupTotal;
+                                      lines.add('');
+                                      lines.add('Group :$groupNumber');
+                                      lines.add('Total :- ${groupTotal.toInt()}');
+                                      final gpay = event.groupGpay[groupNumber]?.trim() ?? '';
+                                      if (gpay.isNotEmpty) lines.add('Gpay :- $gpay');
+                                    }
                                   }
                                   lines.add('');
-                                  lines.add('Total Bill :- ${_money(grandTotal).replaceFirst('₹', '')}');
-                                  lines.add('Settings Bill Remaining :- ${_money(settingRemaining()).replaceFirst('₹', '')}');
+                                  lines.add('*SP AND CP TOTAL :- ${amount(spCpTotal)}*');
+                                  lines.add('*BOYS TOTAL :- ${amount(boysTotal)}*');
+                                  lines.add('');
+                                  lines.add('*TOTAL :- ${amount(spCpTotal + boysTotal)}*');
                                   await Clipboard.setData(ClipboardData(text: lines.join('\n')));
                                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                                   if (mounted) {
