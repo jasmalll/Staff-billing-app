@@ -8,6 +8,7 @@ A local-first staff billing and catering operations app for event ledgers, manpo
 - **Outing:** event ledger, setting bill, named other-expense breakdown, TA multiplier, and PDF export.
 - **Calendar:** archived event reload and JSON backup/restore.
 - **Other Operations Hub:** historical overview, Manpower directory, Total Counts with station allocations, and date-based SP/CP settlement calculations.
+- **Staff Advances (Other → wallet icon):** advance/loan ledger per staff member with payment method, history, partial wage deductions per event, authorised manual adjustments, void-with-reason (nothing is ever deleted), and per-staff outstanding balances. Advances are included in JSON backups and synced through the existing offline queue.
 - **Offline-first storage:** every save is written to local storage first; a durable pending-sync queue is then updated.
 - **Automatic retry:** queued writes survive app restarts and retry after sign-in/startup and periodically while signed in.
 - **Supabase:** authenticated organization-scoped sync for event bills, master staff, inventory, and settlements; deletes are queued too.
@@ -30,6 +31,7 @@ The app remains usable without Supabase credentials. Local records are stored us
 
 1. Create a Supabase project.
 2. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor.
+2b. **Staff advances only:** also run [`supabase/migrations/20261208_staff_advances.sql`](supabase/migrations/20261208_staff_advances.sql). It is additive (one new table, RLS on, no delete policy) and safe to re-run. Until it is run, advances still work fully offline and stay queued; only cloud sync of advances waits.
 3. Configure Supabase Auth and provision a supervisor user with a trusted `app_metadata.org_id` UUID. The SQL RLS policies intentionally use trusted `app_metadata`, not user-editable metadata.
 4. Use the project URL and **publishable/anon public key** at build time. This project reads the key from the `SUPABASE_ANON_KEY` Dart define; do not use a secret/service-role key:
 
@@ -613,3 +615,11 @@ flutter build web --release --base-href /billing_app/
 ```
 
 Then test restore using a copy of real data and verify Supabase RLS with two separate test organizations. Do not deploy service-role keys to any client. JSON export is not a direct Google Drive API integration; copy the exported file to an external backup location.
+
+## Staff advance rules (how the numbers work)
+
+- Outstanding balance = advances + adjustments(+) − wage deductions − adjustments(−). It is always recomputed from the ledger; no balance is stored.
+- Wage payable for an event is the app's existing per-row rule (wage − minus + TA, present staff only). The advance module reads it and never changes it.
+- A deduction cannot exceed the outstanding advance or the wage payable, and only one active deduction can exist per staff member per event. To change one, void it (with reason) and record a new one.
+- Staff are identified by normalised phone number, the same key as the Staff Directory. Staff without a phone number cannot receive tracked advances.
+- Manual adjustments and voids need an approver name and a reason. The app has no user roles yet, so this is a recorded accountability step, not access control.

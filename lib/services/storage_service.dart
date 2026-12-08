@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/catering_bill.dart';
 import '../models/other_models.dart';
 import '../models/calculation_model.dart';
+import '../models/advance_models.dart';
 import 'supabase_service.dart';
 
 class StorageService {
@@ -25,6 +26,8 @@ class StorageService {
   static const String _settlementsKey = 'other_calculations';
   static const String _masterStaffKey = 'master_staff_directory';
   static const String _pendingCloudSyncKey = 'pending_cloud_sync_v1';
+  /// Staff advance ledger (append-only transactions). Owned by AdvanceService.
+  static const String advancesKey = 'staff_advance_ledger_v1';
   static bool _isFlushingCloudQueue = false;
   static Timer? _cloudRetryTimer;
 
@@ -198,6 +201,11 @@ class StorageService {
 
   static String normalizePhone(String value) => _normalizePhone(value);
 
+  /// Public hook for modules (e.g. the advance ledger) to reuse the existing
+  /// durable offline queue instead of building a second one.
+  static Future<void> queueCloudRecord(String type, String key, Map<String, dynamic> payload, {bool attemptNow = true}) =>
+      _enqueueCloudSync(type, key, payload, attemptNow: attemptNow);
+
   static String _normalizePhone(String value) {
     var digits = value.replaceAll(RegExp(r'\D'), '');
     // Treat Indian country code and a local 10-digit number as equivalent.
@@ -305,6 +313,8 @@ class StorageService {
       'delete_bill' => 'bill',
       'staff' => 'delete_staff',
       'delete_staff' => 'staff',
+      'advance' => 'advance_void',
+      'advance_void' => 'advance',
       _ => null,
     };
     queue.removeWhere((item) =>
@@ -322,7 +332,9 @@ class StorageService {
     try {
       final prefs = await SharedPreferences.getInstance();
       final queue = (prefs.getStringList(_pendingCloudSyncKey) ?? []).map((value) => Map<String, dynamic>.from(jsonDecode(value) as Map)).toList();
-      const priority = {'bill': 0, 'inventory': 1, 'staff': 2, 'delete_staff': 3, 'settlement': 4, 'delete_bill': 5};
+      // Voids go before new advance rows so the one-active-deduction-per-event
+      // constraint in the cloud never rejects a revised deduction.
+      const priority = {'bill': 0, 'inventory': 1, 'staff': 2, 'delete_staff': 3, 'settlement': 4, 'delete_bill': 5, 'advance_void': 6, 'advance': 7};
       queue.sort((a, b) => (priority[a['type']] ?? 99).compareTo(priority[b['type']] ?? 99));
       for (final item in queue) {
         final type = item['type']?.toString() ?? '';
@@ -341,6 +353,10 @@ class StorageService {
               break;
             case 'settlement':
               await SupabaseService.syncSettlement(EventSettlement.fromJson(jsonEncode(payload)));
+              break;
+            case 'advance':
+            case 'advance_void':
+              await SupabaseService.syncAdvance(AdvanceTransaction.fromMap(payload));
               break;
             case 'delete_staff':
               await SupabaseService.deleteMasterStaff(key);
@@ -396,6 +412,7 @@ class StorageService {
       'inventory': prefs.getString(_inventoryKey),
       'settlements': prefs.getStringList(_settlementsKey) ?? [],
       'masterStaff': prefs.getStringList(_masterStaffKey) ?? [],
+      'advances': prefs.getStringList(advancesKey) ?? [],
     });
   }
 
@@ -450,6 +467,17 @@ class StorageService {
         }
       }
 
+      // Optional section: backups made before the advance ledger existed simply
+      // omit it, and restoring them leaves any existing ledger untouched.
+      final advances = decoded['advances'] is List
+          ? (decoded['advances'] as List).map(_backupEntryToJson).toList()
+          : null;
+      if (advances != null) {
+        for (final advance in advances) {
+          AdvanceTransaction.fromJson(advance);
+        }
+      }
+
       final inventoryJson = decoded['inventory'];
       if (inventoryJson != null) {
         if (inventoryJson is! String) return false;
@@ -464,6 +492,7 @@ class StorageService {
       }
       if (settlements != null) await prefs.setStringList(_settlementsKey, settlements);
       if (masterStaff != null) await prefs.setStringList(_masterStaffKey, masterStaff);
+      if (advances != null) await prefs.setStringList(advancesKey, advances);
 
       // The active bill pointer can refer to data from before this restore.
       if (bills.isNotEmpty) {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/advance_models.dart';
 import '../models/calculation_model.dart';
 import '../models/catering_bill.dart';
 import '../models/other_models.dart';
@@ -185,6 +186,46 @@ class SupabaseService {
       'net_disbursed_total': settlement.totalDisbursed,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, onConflict: 'organization_id,event_date');
+  }
+
+  /// Upserts one advance-ledger transaction. The (organization_id, id) key makes
+  /// retries idempotent, so a transaction that is queued twice is stored once.
+  static Future<void> syncAdvance(AdvanceTransaction txn) async {
+    if (!isSignedIn) return;
+    final orgId = _organizationId;
+    if (orgId == null) {
+      throw StateError('Supabase user is missing org_id metadata.');
+    }
+    await client.from('staff_advances').upsert({
+      'id': txn.id,
+      'organization_id': orgId,
+      'staff_key': txn.staffKey,
+      'txn_type': txn.type,
+      'amount': txn.amount,
+      'txn_date': _dateOnly(txn.date),
+      'event_id': txn.eventId,
+      'is_void': txn.isVoid,
+      'payload': txn.toMap(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'organization_id,id');
+  }
+
+  static Future<List<AdvanceTransaction>> fetchAdvances() async {
+    if (!isSignedIn) return [];
+    final rows = await client.from('staff_advances').select('payload');
+    final result = <AdvanceTransaction>[];
+    for (final row in rows) {
+      final payload = row['payload'];
+      if (payload is Map) {
+        try {
+          result.add(
+              AdvanceTransaction.fromMap(Map<String, dynamic>.from(payload)));
+        } catch (_) {
+          // Skip a malformed remote row instead of failing the whole pull.
+        }
+      }
+    }
+    return result;
   }
 
   static Future<void> deleteMasterStaff(String phone) async {

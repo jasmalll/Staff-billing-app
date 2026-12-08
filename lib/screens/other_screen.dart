@@ -5,6 +5,8 @@ import '../models/calculation_model.dart';
 import '../models/catering_bill.dart';
 import '../models/other_models.dart';
 import '../services/storage_service.dart';
+import '../services/advance_service.dart';
+import 'advances_screen.dart';
 import '../services/calculation_pdf_service.dart';
 import '../services/supabase_service.dart';
 import '../services/theme_service.dart';
@@ -251,6 +253,12 @@ class _OtherScreenState extends State<OtherScreen> {
       for (final settlement in await SupabaseService.fetchSettlements()) {
         await StorageService.mergeCloudSettlement(settlement);
       }
+    } catch (_) {}
+    // Advance ledger: conflict-free union by id (a void always wins). Kept
+    // optional so a project that has not run the staff_advances migration yet
+    // still syncs everything else; pending advances stay queued and retry.
+    try {
+      await AdvanceService.mergeFromCloud(await SupabaseService.fetchAdvances());
     } catch (_) {}
     // Staff pull is not optional: surface RLS/schema/network errors rather than
     // claiming that cloud sync succeeded when the remote directory was unreadable.
@@ -540,6 +548,7 @@ class _OtherScreenState extends State<OtherScreen> {
       appBar: AppBar(
         title: Text('Staff Directory', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
+          IconButton(tooltip: 'Staff advances', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdvancesScreen())), icon: Icon(Icons.account_balance_wallet_outlined)),
           IconButton(tooltip: 'Appearance settings', onPressed: _showAppearanceSettings, icon: Icon(Icons.palette_outlined)),
           IconButton(tooltip: 'Refresh', onPressed: _initialize, icon: Icon(Icons.refresh_rounded)),
         ],
