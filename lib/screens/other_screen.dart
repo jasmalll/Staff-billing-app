@@ -9,6 +9,8 @@ import '../services/advance_service.dart';
 import 'advances_screen.dart';
 import '../services/calculation_pdf_service.dart';
 import '../services/supabase_service.dart';
+import '../services/cloud_sync_service.dart';
+import 'settings_screen.dart';
 import '../services/theme_service.dart';
 
 class OtherScreen extends StatefulWidget {
@@ -235,63 +237,7 @@ class _OtherScreenState extends State<OtherScreen> {
     }
   }
 
-  Future<int> _syncLocalDataToCloud() async {
-    if (!SupabaseService.isSignedIn) {
-      throw StateError('Not signed in to Supabase.');
-    }
-    // Pull first so a fresh device can recover cloud records before pushing its defaults.
-    try {
-      for (final bill in await SupabaseService.fetchBills()) {
-        await StorageService.mergeCloudBill(bill);
-      }
-    } catch (_) { /* keep local data if the cloud archive cannot be read */ }
-    try {
-      final cloudInventory = await SupabaseService.fetchInventory();
-      if (cloudInventory != null) await StorageService.mergeCloudInventory(cloudInventory);
-    } catch (_) {}
-    try {
-      for (final settlement in await SupabaseService.fetchSettlements()) {
-        await StorageService.mergeCloudSettlement(settlement);
-      }
-    } catch (_) {}
-    // Advance ledger: conflict-free union by id (a void always wins). Kept
-    // optional so a project that has not run the staff_advances migration yet
-    // still syncs everything else; pending advances stay queued and retry.
-    try {
-      await AdvanceService.mergeFromCloud(await SupabaseService.fetchAdvances());
-    } catch (_) {}
-    // Staff pull is not optional: surface RLS/schema/network errors rather than
-    // claiming that cloud sync succeeded when the remote directory was unreadable.
-    final cloudStaff = await SupabaseService.fetchMasterStaff();
-    for (final staff in cloudStaff) {
-      await StorageService.mergeCloudMasterStaff(staff);
-    }
-
-    final latestByDate = <String, CateringBill>{};
-    for (final bill in await StorageService.getAllBills()) {
-      final key = _dateKey(bill.date);
-      final previous = latestByDate[key];
-      if (previous == null || bill.updatedAt.isAfter(previous.updatedAt)) latestByDate[key] = bill;
-    }
-    for (final bill in latestByDate.values) {
-      try { await SupabaseService.syncBill(bill); } catch (_) { /* local copy remains intact */ }
-    }
-    try { await SupabaseService.syncInventory(await StorageService.getInventoryState()); } catch (_) {}
-    for (final settlement in await StorageService.getAllSettlements()) {
-      try { await SupabaseService.syncSettlement(settlement); } catch (_) {}
-    }
-    final localStaff = await StorageService.getMasterStaffDirectory();
-    final syncedStaffCount = await SupabaseService.syncMasterStaffDirectory(localStaff);
-    // Flush durable writes that previously failed or were made while offline/signed out.
-    await StorageService.flushPendingCloudSync();
-
-    // Read-after-write verification catches RLS, wrong-org, and incomplete uploads.
-    final verifiedCloudStaff = await SupabaseService.fetchMasterStaff();
-    if (verifiedCloudStaff.length < syncedStaffCount) {
-      throw StateError('Upload returned success, but only ${verifiedCloudStaff.length} staff records are visible in the cloud. Expected at least $syncedStaffCount. Check organization_id and RLS policies.');
-    }
-    return syncedStaffCount;
-  }
+  Future<int> _syncLocalDataToCloud() => CloudSyncService.syncLocalDataToCloud();
 
   Future<void> _addMasterItem() async {
     final nameCtrl = TextEditingController();
@@ -506,27 +452,8 @@ class _OtherScreenState extends State<OtherScreen> {
   }
 
   Future<void> _showAppearanceSettings() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => ValueListenableBuilder<ThemeMode>(
-        valueListenable: ThemeService.mode,
-        builder: (context, mode, _) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Appearance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text('Choose how Cater Pro looks on this device.', style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 14),
-              RadioListTile<ThemeMode>(contentPadding: EdgeInsets.zero, value: ThemeMode.light, groupValue: mode, title: Text('Light mode'), secondary: Icon(Icons.light_mode_outlined), onChanged: (v) { if (v != null) ThemeService.setMode(v); }),
-              RadioListTile<ThemeMode>(contentPadding: EdgeInsets.zero, value: ThemeMode.dark, groupValue: mode, title: Text('Dark mode'), secondary: Icon(Icons.dark_mode_outlined), onChanged: (v) { if (v != null) ThemeService.setMode(v); }),
-              RadioListTile<ThemeMode>(contentPadding: EdgeInsets.zero, value: ThemeMode.system, groupValue: mode, title: Text('System default'), secondary: Icon(Icons.settings_brightness_outlined), onChanged: (v) { if (v != null) ThemeService.setMode(v); }),
-            ]),
-          ),
-        ),
-      ),
-    );
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+    if (mounted) setState(() {});
   }
 
   @override
@@ -549,7 +476,7 @@ class _OtherScreenState extends State<OtherScreen> {
         title: Text('Staff Directory', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(tooltip: 'Staff advances', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdvancesScreen())), icon: Icon(Icons.account_balance_wallet_outlined)),
-          IconButton(tooltip: 'Appearance settings', onPressed: _showAppearanceSettings, icon: Icon(Icons.palette_outlined)),
+          IconButton(tooltip: 'Settings', onPressed: _showAppearanceSettings, icon: Icon(Icons.settings_outlined)),
           IconButton(tooltip: 'Refresh', onPressed: _initialize, icon: Icon(Icons.refresh_rounded)),
         ],
       ),

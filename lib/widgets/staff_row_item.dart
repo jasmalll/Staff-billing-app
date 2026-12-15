@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../constants/app_colors.dart';
 import '../models/staff_item.dart';
 
@@ -57,6 +58,7 @@ class _StaffRowItemState extends State<StaffRowItem> {
   }
 
   void _cycleAttendance() {
+    HapticFeedback.selectionClick();
     setState(() {
       if (widget.item.attendance == '✅') {
         widget.item.attendance = '🔴';
@@ -146,7 +148,9 @@ class _StaffRowItemState extends State<StaffRowItem> {
           // Attendance Selector
           GestureDetector(
             onTap: _cycleAttendance,
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
               width: 32,
               height: 28,
               alignment: Alignment.center,
@@ -159,7 +163,16 @@ class _StaffRowItemState extends State<StaffRowItem> {
                   color: widget.item.attendance == '✅' ? const Color(0xFF4ADE80) : const Color(0xFFFB7185),
                 ),
               ),
-              child: Text(isAbsent ? '🔴' : '✅', style: TextStyle(fontSize: 13)),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                child: Icon(
+                  isAbsent ? Icons.close_rounded : Icons.check_rounded,
+                  key: ValueKey<bool>(isAbsent),
+                  size: 17,
+                  color: isAbsent ? const Color(0xFFFB7185) : const Color(0xFF4ADE80),
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 8),

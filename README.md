@@ -623,3 +623,13 @@ Then test restore using a copy of real data and verify Supabase RLS with two sep
 - A deduction cannot exceed the outstanding advance or the wage payable, and only one active deduction can exist per staff member per event. To change one, void it (with reason) and record a new one.
 - Staff are identified by normalised phone number, the same key as the Staff Directory. Staff without a phone number cannot receive tracked advances.
 - Manual adjustments and voids need an approver name and a reason. The app has no user roles yet, so this is a recorded accountability step, not access control.
+
+## UI/UX redesign notes
+
+- `lib/theme/app_theme.dart` – dark/light themes (emerald/mint accents) and the shared page transition.
+- `lib/widgets/animation_kit.dart` – animation + component kit (FadeSlideIn, PressScale, PremiumCard, AnimatedCounter, AnimatedProgressBar, AnimatedBarChart, SkeletonBox, AnimatedEmptyState, StatusBadge, SectionHeader). All animations honour the system reduced-motion setting.
+- `lib/widgets/premium_nav_bar.dart`, `lib/widgets/splash_overlay.dart` – animated bottom navigation and launch splash.
+- `lib/screens/settings_screen.dart` – Settings page (theme, JSON backup/restore, cloud account/sync status).
+- `lib/services/cloud_sync_service.dart` – the existing cloud pull/push routine moved verbatim out of the Staff Directory screen so Settings can call it.
+- No calculation formulas, models, storage keys or Supabase schemas were changed. No new package dependencies were added.
+- The app has no local-notification implementation, so none was added or changed.

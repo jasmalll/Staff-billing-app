@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/catering_bill.dart';
 import '../models/staff_item.dart';
 import '../services/storage_service.dart';
+import '../widgets/animation_kit.dart';
 
 class EventsScreen extends StatefulWidget {
   final ValueChanged<CateringBill>? onOpenBill;
@@ -1024,7 +1025,7 @@ class _EventsScreenState extends State<EventsScreen> {
           childAspectRatio: 1.35,
         ),
         itemCount: _events.length,
-        itemBuilder: (context, index) => _eventCard(_events[index]),
+        itemBuilder: (context, index) => FadeSlideIn(index: index, child: _eventCard(_events[index])),
       ),
     );
   }

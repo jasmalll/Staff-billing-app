@@ -3,7 +3,7 @@ import '../constants/app_colors.dart';
 import '../models/staff_item.dart';
 import '../widgets/staff_row_item.dart';
 import '../services/storage_service.dart';
-import '../services/theme_service.dart';
+import 'settings_screen.dart';
 
 class ReportingScreen extends StatefulWidget {
   final List<StaffItem> boysList;
@@ -540,9 +540,9 @@ class _ReportingScreenState extends State<ReportingScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: Theme.of(context).brightness == Brightness.dark ? 'Switch to light mode' : 'Switch to dark mode',
-            onPressed: () => ThemeService.setMode(Theme.of(context).brightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark),
-            icon: Icon(Theme.of(context).brightness == Brightness.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: Colors.white, size: 20),
+            tooltip: 'Settings',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+            icon: const Icon(Icons.settings_outlined, color: Colors.white, size: 21),
           ),
           IconButton(
             icon: Icon(Icons.groups_2_outlined, color: Colors.white, size: 21),
@@ -871,7 +871,11 @@ class _ReportingScreenState extends State<ReportingScreen> {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, size: 13, color: accent),
         const SizedBox(width: 5),
-        Text(label, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800)),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
+          child: Text(label, key: ValueKey<String>(label), style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800)),
+        ),
       ]),
     );
   }
