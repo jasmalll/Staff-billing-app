@@ -1,8 +1,7 @@
-import 'dart:ui' show FontFeature;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 /// Shared motion constants. Every animation in the redesign goes through
 /// these so reduced-motion settings are honoured in one place.
