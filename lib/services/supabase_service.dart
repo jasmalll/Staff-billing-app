@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/advance_models.dart';
 import '../models/calculation_model.dart';
@@ -72,6 +73,28 @@ class SupabaseService {
   }) async {
     _requireInitialized();
     return client.auth.signUp(email: email.trim(), password: password);
+  }
+
+  /// Sends a password-recovery email. Web returns to the GitHub Pages app;
+  /// Android opens the installed app through its registered deep link.
+  static Future<void> sendPasswordResetEmail(String email) async {
+    _requireInitialized();
+    final redirectTo = kIsWeb
+        ? 'https://jasmalll.github.io/Flutter-Billing-App/'
+        : 'com.example.billing://reset-password';
+    await client.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: redirectTo,
+    );
+  }
+
+  /// Updates the password using the recovery session established by Supabase.
+  static Future<void> updatePassword(String password) async {
+    _requireInitialized();
+    if (client.auth.currentSession == null) {
+      throw StateError('Password recovery session expired. Request a new reset email.');
+    }
+    await client.auth.updateUser(UserAttributes(password: password));
   }
 
   static Future<void> signOut() async {

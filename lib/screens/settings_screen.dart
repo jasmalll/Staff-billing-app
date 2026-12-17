@@ -8,6 +8,7 @@ import '../services/cloud_sync_service.dart';
 import '../services/storage_service.dart';
 import '../services/supabase_service.dart';
 import '../services/theme_service.dart';
+import 'password_recovery_screen.dart';
 import '../widgets/animation_kit.dart';
 
 /// Dedicated settings page. It only exposes actions that already exist in the
@@ -105,6 +106,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _forgotPassword(String email) async {
+    final normalized = email.trim();
+    if (normalized.isEmpty) {
+      _snack('Enter your Cloud Sync email first.', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await SupabaseService.sendPasswordResetEmail(normalized);
+      _snack('If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.');
+    } catch (e) {
+      _snack('Could not send reset email: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _cloudAuth() async {
     if (!SupabaseService.isConfigured) {
       _snack('Supabase is not configured. Build with SUPABASE_URL and SUPABASE_ANON_KEY dart-defines first.');
@@ -127,6 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextField(controller: passwordCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
         ]),
         actions: [
+          TextButton(onPressed: () { Navigator.pop(ctx, false); _forgotPassword(emailCtrl.text); }, child: const Text('Forgot password?')),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign in')),
         ],

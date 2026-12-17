@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'theme/app_theme.dart';
 import 'widgets/premium_nav_bar.dart';
 import 'widgets/splash_overlay.dart';
@@ -14,25 +15,60 @@ import 'services/theme_service.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/events_screen.dart';
 import 'screens/calendar_screen.dart';
+import 'screens/password_recovery_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Supabase is optional until the build is supplied with credentials.
   try { await SupabaseService.initialize(); } catch (_) { /* app remains usable offline */ }
+  if (SupabaseService.isConfigured && SupabaseService.isInitialized) {
+    SupabaseService.client.auth.onAuthStateChange.listen(
+      (data) => _handlePasswordRecoveryEvent(data.event),
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+  }
   // If an authenticated session was restored, retry any locally queued cloud writes.
   unawaited(StorageService.flushPendingCloudSync());
   await ThemeService.load();
   runApp(const StaffBillingApp());
 }
 
-class StaffBillingApp extends StatelessWidget {
+final GlobalKey<NavigatorState> _appNavigatorKey = GlobalKey<NavigatorState>();
+bool _pendingPasswordRecovery = false;
+
+void _handlePasswordRecoveryEvent(AuthChangeEvent event) {
+  if (event != AuthChangeEvent.passwordRecovery) return;
+  _pendingPasswordRecovery = true;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final navigator = _appNavigatorKey.currentState;
+    if (navigator == null) return;
+    _pendingPasswordRecovery = false;
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const PasswordRecoveryScreen()));
+  });
+}
+
+class StaffBillingApp extends StatefulWidget {
   const StaffBillingApp({Key? key}) : super(key: key);
+
+  @override
+  State<StaffBillingApp> createState() => _StaffBillingAppState();
+}
+
+class _StaffBillingAppState extends State<StaffBillingApp> {
+  @override
+  void initState() {
+    super.initState();
+    if (_pendingPasswordRecovery) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handlePasswordRecoveryEvent(AuthChangeEvent.passwordRecovery));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeService.mode,
       builder: (context, mode, _) => MaterialApp(
+        navigatorKey: _appNavigatorKey,
         title: 'Cater Pro', debugShowCheckedModeBanner: false,
         theme: AppTheme.build(Brightness.light),
         darkTheme: AppTheme.build(Brightness.dark),
