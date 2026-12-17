@@ -90,13 +90,14 @@ class SupabaseService {
       );
     }
     await client.from('event_bills').upsert({
+      'event_key': bill.id,
       'event_date': _dateOnly(bill.date),
       'auditorium_name': bill.auditoriumName,
       'bill_payload': bill.toMap(),
       'grand_total': bill.getAllTotalBill(bill.taMultiplier),
       'organization_id': orgId,
       'updated_at': bill.updatedAt.toUtc().toIso8601String(),
-    }, onConflict: 'organization_id,event_date');
+    }, onConflict: 'organization_id,event_key');
   }
 
   /// Upload one staff record. Errors are intentionally propagated to the caller.
@@ -241,18 +242,17 @@ class SupabaseService {
         .eq('phone', phone);
   }
 
-  static Future<void> deleteBill(String eventDate) async {
+  static Future<void> deleteBill(String billId) async {
     if (!isSignedIn) return;
     final orgId = _organizationId;
     if (orgId == null) {
       throw StateError('Supabase user is missing org_id metadata.');
     }
-    // The schema cascades related event settlements when the event bill is removed.
     await client
         .from('event_bills')
         .delete()
         .eq('organization_id', orgId)
-        .eq('event_date', eventDate);
+        .eq('event_key', billId);
   }
 
   static Future<List<CateringBill>> fetchBills() async {

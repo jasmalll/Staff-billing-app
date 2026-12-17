@@ -18,13 +18,14 @@ create table if not exists public.master_staff (
 create table if not exists public.event_bills (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
+  event_key text not null,
   event_date date not null,
   auditorium_name text not null default '',
   bill_payload jsonb not null,
   grand_total numeric not null default 0,
   is_synced boolean not null default true,
   updated_at timestamptz not null default now(),
-  unique (organization_id, event_date)
+  unique (organization_id, event_key)
 );
 
 create table if not exists public.inventory_counts (
@@ -41,9 +42,7 @@ create table if not exists public.event_settlements (
   settlement_payload jsonb not null,
   net_disbursed_total numeric not null default 0,
   updated_at timestamptz not null default now(),
-  unique (organization_id, event_date),
-  foreign key (organization_id, event_date)
-    references public.event_bills (organization_id, event_date) on delete cascade
+  unique (organization_id, event_date)
 );
 
 alter table public.master_staff enable row level security;

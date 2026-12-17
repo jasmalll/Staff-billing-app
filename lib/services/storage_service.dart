@@ -63,9 +63,8 @@ class StorageService {
     final values = prefs.getStringList(_billsKey) ?? [];
     final index = values.indexWhere((v) {
       final local = CateringBill.fromJson(v);
-      // The cloud schema has one bill per organization/date, so merge by either
-      // local ID or event date to avoid duplicate local entries on a new device.
-      return local.id == cloudBill.id || _dateKey(local.date) == _dateKey(cloudBill.date);
+      // Each event is independent, even when several events share a date.
+      return local.id == cloudBill.id;
     });
     var cloudWon = false;
     if (index < 0) { values.insert(0, cloudBill.toJson()); cloudWon = true; }
@@ -75,7 +74,7 @@ class StorageService {
     }
     await prefs.setStringList(_billsKey, values);
     if (cloudWon) _notifyBillsChanged();
-    if (cloudWon) await _enqueueCloudSync('bill', _dateKey(cloudBill.date), cloudBill.toMap(), attemptNow: false);
+    if (cloudWon) await _enqueueCloudSync('bill', cloudBill.id, cloudBill.toMap(), attemptNow: false);
   }
 
   static Future<void> mergeCloudInventory(InventoryState cloudState) async {
@@ -250,7 +249,7 @@ class StorageService {
     _notifyBillsChanged();
     await prefs.setString(_activeBillIdKey, bill.id);
     // Durable local-first queue: the local write finishes before cloud sync starts.
-    await _enqueueCloudSync('bill', _dateKey(bill.date), bill.toMap());
+    await _enqueueCloudSync('bill', bill.id, bill.toMap());
   }
 
   static Future<List<CateringBill>> getAllBills() async {
@@ -281,17 +280,23 @@ class StorageService {
       await prefs.remove(_activeBillIdKey);
     }
     if (removed.isNotEmpty) {
-      final eventDate = _dateKey(removed.first.date);
-      // Keep local data consistent with the cloud schema's ON DELETE CASCADE.
-      final settlements = prefs.getStringList(_settlementsKey) ?? [];
-      settlements.removeWhere((value) => EventSettlement.fromJson(value).eventDate == eventDate);
-      await prefs.setStringList(_settlementsKey, settlements);
-      final queue = (prefs.getStringList(_pendingCloudSyncKey) ?? [])
-          .map((value) => Map<String, dynamic>.from(jsonDecode(value) as Map))
-          .toList();
-      queue.removeWhere((item) => item['type'] == 'settlement' && item['key'] == eventDate);
-      await prefs.setStringList(_pendingCloudSyncKey, queue.map(jsonEncode).toList());
-      await _enqueueCloudSync('delete_bill', eventDate, {'eventDate': eventDate});
+      final removedBill = removed.first;
+      final eventDate = _dateKey(removedBill.date);
+      // Keep a date-level settlement while another bill on that date exists.
+      final remainingSameDate = list.map(CateringBill.fromJson).any(
+        (bill) => _dateKey(bill.date) == eventDate,
+      );
+      if (!remainingSameDate) {
+        final settlements = prefs.getStringList(_settlementsKey) ?? [];
+        settlements.removeWhere((value) => EventSettlement.fromJson(value).eventDate == eventDate);
+        await prefs.setStringList(_settlementsKey, settlements);
+        final queue = (prefs.getStringList(_pendingCloudSyncKey) ?? [])
+            .map((value) => Map<String, dynamic>.from(jsonDecode(value) as Map))
+            .toList();
+        queue.removeWhere((item) => item['type'] == 'settlement' && item['key'] == eventDate);
+        await prefs.setStringList(_pendingCloudSyncKey, queue.map(jsonEncode).toList());
+      }
+      await _enqueueCloudSync('delete_bill', id, {'id': id});
     }
   }
 

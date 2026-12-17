@@ -896,10 +896,9 @@ class _EventsScreenState extends State<EventsScreen> {
       if (eventName.isEmpty || siteName.isEmpty || hostingCount == null || hostingCount < 0) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter Event Name, Site and a valid Hosting Count.')));
       } else {
-        final sameDateEvent = existing == null
-            ? _events.where((item) => item.date.year == selectedDate.year && item.date.month == selectedDate.month && item.date.day == selectedDate.day).firstOrNull
-            : null;
-        final bill = existing ?? sameDateEvent ?? CateringBill(
+        // A date can contain multiple independent events/bills. Only reuse
+        // the explicitly edited event; never select another bill by date.
+        final bill = existing ?? CateringBill(
           id: DateTime.now().microsecondsSinceEpoch.toString(),
           auditoriumName: '',
           date: selectedDate,

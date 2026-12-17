@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import '../models/catering_bill.dart';
 import 'advance_service.dart';
 import 'storage_service.dart';
@@ -9,8 +8,6 @@ import 'supabase_service.dart';
 /// moved here so the Settings screen can trigger the exact same sync.
 class CloudSyncService {
   CloudSyncService._();
-
-  static String _dateKey(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
   static Future<int> syncLocalDataToCloud() async {
     if (!SupabaseService.isSignedIn) {
@@ -44,13 +41,8 @@ class CloudSyncService {
       await StorageService.mergeCloudMasterStaff(staff);
     }
 
-    final latestByDate = <String, CateringBill>{};
+    // Sync every bill independently; multiple events may share one date.
     for (final bill in await StorageService.getAllBills()) {
-      final key = _dateKey(bill.date);
-      final previous = latestByDate[key];
-      if (previous == null || bill.updatedAt.isAfter(previous.updatedAt)) latestByDate[key] = bill;
-    }
-    for (final bill in latestByDate.values) {
       try { await SupabaseService.syncBill(bill); } catch (_) { /* local copy remains intact */ }
     }
     try { await SupabaseService.syncInventory(await StorageService.getInventoryState()); } catch (_) {}
