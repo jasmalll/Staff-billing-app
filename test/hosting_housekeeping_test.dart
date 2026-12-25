@@ -29,7 +29,26 @@ void main() {
     final legacy = CateringBill.fromMap({'id': 'x', 'hostingCount': 4, 'staffList': [], 'groupGpay': {}});
     expect(legacy.hostingHeadCount, 4);
     expect(legacy.getAllTotalBill(3), 0);
-    expect(legacy.eventDetailsText(date: 'd', money: (v) => '$v'), contains('HOSTING: 4 - 0'));
+    expect(legacy.eventDetailsText(date: 'd', money: (v) => '$v'), contains('HOSTING: 4\n'));
+  });
+
+  test('event details shows counts and each saved expense', () {
+    final b = bill([s('boy'), s('boy', att: '🔴'), s('housekeeping')])
+      ..settingExpenses = 800
+      ..otherExpenseItems = [
+        {'name': 'WIPING CLOTH', 'amount': 20},
+        {'name': 'Fuel', 'amount': 40.0},
+        {'name': 'FOOD', 'amount': 0},
+      ];
+    final text = b.eventDetailsText(date: 'd', money: (v) => '${v.toInt()}');
+    expect(text, contains('BOYS: 1\nSP: 0\nCP: 0\nHOSTING: 0\nHOUSE KEEPING: 1\nSETTINGS: 800\n'));
+    expect(text, endsWith('TA: 120\n\nWIPING CLOTH: 20\nFuel: 40\nFOOD: 0'));
+  });
+
+  test('event details with no expenses ends at TA', () {
+    final text = bill([s('boy')]).eventDetailsText(date: 'd', money: (v) => '${v.toInt()}');
+    expect(text, endsWith('TA: 60'));
+    expect(text, isNot(contains('OTHER EXPENSES')));
   });
 
   test('same person is matched within a category only', () {

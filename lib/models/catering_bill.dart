@@ -57,22 +57,14 @@ class CateringBill {
 
   /// Text shown and copied from Events > Event Details.
   String eventDetailsText({required String date, required String Function(num) money}) {
-    String staff(String role) => '${presentFor(role)} - ${money(totalFor(role, taMultiplier))}';
+    // Legacy events stored only a Hosting count, with no staff records.
+    final hosting = hostingList.isEmpty ? hostingCount : presentFor('hosting');
 
-    var hosting = staff('hosting');
-    if (hostingList.isEmpty && hostingCount > 0) {
-      // Legacy event: keep its saved count and manually entered amount.
-      final saved = spCpWageBreakdown.where((e) => e['staffKey'] == '__hosting__');
-      final amount = saved.isEmpty ? 0.0 : (saved.first['manualTotal'] as num?)?.toDouble() ?? 0.0;
-      hosting = '$hostingCount - ${money(amount)}';
-    }
-
-    String expense(String pattern) {
-      final match = RegExp(pattern, caseSensitive: false);
-      return money(otherExpenseItems
-          .where((e) => match.hasMatch(e['name']?.toString().trim() ?? ''))
-          .fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)));
-    }
+    // One line per saved expense, with its own name and amount.
+    final expenses = [
+      for (final item in otherExpenseItems)
+        '${item['name']?.toString() ?? 'Expense'}: ${money((item['amount'] as num?) ?? 0)}',
+    ];
 
     return [
       'EVENT DETAILS',
@@ -81,17 +73,15 @@ class CateringBill {
       'DATE: $date',
       'VENUE: $auditoriumName',
       '',
-      'BOYS: ${staff('boy')}',
-      'SP: ${staff('sp')}',
-      'CP: ${staff('cp')}',
+      'BOYS: ${presentFor('boy')}',
+      'SP: ${presentFor('sp')}',
+      'CP: ${presentFor('cp')}',
       'HOSTING: $hosting',
-      'HOUSE KEEPING: ${staff('housekeeping')}',
+      'HOUSE KEEPING: ${presentFor('housekeeping')}',
       'SETTINGS: ${money(settingExpenses)}',
       '',
-      'WIPING CLOTH: ${expense(r'^wiping\s*cloth(e?s)?$')}',
-      'GLOVES: ${expense(r'^(hand\s*)?gloves?$')}',
       'TA: ${money(getAllTotalTa(taMultiplier))}',
-      'FOOD: ${expense(r'^food$')}',
+      if (expenses.isNotEmpty) ...['', ...expenses],
     ].join('\n');
   }
 
