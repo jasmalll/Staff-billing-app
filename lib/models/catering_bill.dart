@@ -17,6 +17,8 @@ class CateringBill {
   int groupSize; // 10, 11, 12, 13, 14, 15 (Default: 10)
   List<StaffItem> staffList;
   Map<int, String> groupGpay;
+  /// Highest staff number deleted per role, so it is never issued again.
+  Map<String, int> retiredNumbers;
 
   CateringBill({
     required this.id,
@@ -33,9 +35,11 @@ class CateringBill {
     this.groupSize = 10,
     required this.staffList,
     required this.groupGpay,
+    Map<String, int>? retiredNumbers,
   }) : updatedAt = updatedAt ?? DateTime.now(),
        otherExpenseItems = otherExpenseItems ?? [],
-       spCpWageBreakdown = spCpWageBreakdown ?? [];
+       spCpWageBreakdown = spCpWageBreakdown ?? [],
+       retiredNumbers = retiredNumbers ?? {};
 
   List<StaffItem> get boys => staffList.where((s) => s.role == 'boy').toList();
   List<StaffItem> get spList => staffList.where((s) => s.role == 'sp').toList();
@@ -112,6 +116,7 @@ class CateringBill {
         'groupSize': groupSize,
         'staffList': staffList.map((s) => s.toMap()).toList(),
         'groupGpay': groupGpay.map((k, v) => MapEntry(k.toString(), v)),
+        if (retiredNumbers.isNotEmpty) 'retiredNumbers': retiredNumbers,
       };
 
   factory CateringBill.fromMap(Map<String, dynamic> map) {
@@ -142,6 +147,11 @@ class CateringBill {
           .map((e) => StaffItem.fromMap(Map<String, dynamic>.from(e)))
           .toList(),
       groupGpay: gpay,
+      retiredNumbers: {
+        if (map['retiredNumbers'] is Map)
+          for (final e in (map['retiredNumbers'] as Map).entries)
+            if (e.value is num) e.key.toString(): (e.value as num).toInt(),
+      },
     );
   }
 

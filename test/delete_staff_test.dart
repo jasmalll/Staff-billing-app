@@ -11,11 +11,13 @@ const roles = ['boy', 'sp', 'cp', 'hosting', 'housekeeping'];
 void main() {
   late Map<String, List<StaffItem>> lists;
   late int saves;
+  late Map<String, int> retired;
 
   // Two per category: one pasted (number 1), one added by form (number 2).
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     saves = 0;
+    retired = {};
     lists = {
       for (final role in roles)
         role: [
@@ -29,8 +31,8 @@ void main() {
       id: 'e1', auditoriumName: 'Hall', date: DateTime(2026, 12, 25),
       staffList: [for (final l in lists.values) ...l], groupGpay: {});
 
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(500, 2400);
+  Future<void> pump(WidgetTester tester, {double width = 500}) async {
+    tester.view.physicalSize = Size(width, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -44,6 +46,7 @@ void main() {
         onDataChanged: () => saves++,
         onStartNewWork: () {},
         onSubmitToOuting: () {},
+        retiredNumbers: retired,
       ),
     ));
     await tester.pumpAndSettle();
@@ -100,6 +103,45 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add Staff'));
     await tester.pumpAndSettle();
     expect(lists['boy']!.map((s) => s.index), [2, 3]);
+  });
+
+  testWidgets('deleting the highest number does not free it', (tester) async {
+    await pump(tester);
+    final deletedId = lists['boy']![1].id;
+    await tapDelete(tester, 1, 'Delete');
+    await tester.tap(find.text('+ Add Extra Boy'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'new');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Add Staff'));
+    await tester.pumpAndSettle();
+    expect(lists['boy']!.map((s) => s.index), [1, 3]);
+    expect(lists['boy']!.last.id, isNot(deletedId));
+  });
+
+  for (final width in [320.0, 360.0, 412.0, 600.0]) {
+    testWidgets('no overflow at width $width', (tester) async {
+      await pump(tester, width: width);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Reporting'), findsOneWidget);
+      expect(find.text('Auto-saving changes'), findsOneWidget);
+    });
+  }
+
+  test('ids and retired numbers round trip; old bills still load', () {
+    final saved = bill()..retiredNumbers = {'boy': 2};
+    final restored = CateringBill.fromJson(saved.toJson());
+    expect(restored.retiredNumbers, {'boy': 2});
+    expect(restored.staffList.map((s) => s.id), saved.staffList.map((s) => s.id));
+
+    final old = CateringBill.fromMap({
+      'id': 'old',
+      'staffList': [
+        {'index': 1, 'name': 'a', 'role': 'boy'},
+        {'index': 2, 'name': 'b', 'role': 'boy'},
+      ],
+    });
+    expect(old.retiredNumbers, isEmpty);
+    expect(old.staffList.map((s) => s.id).toSet().length, 2);
   });
 
   test('deletion survives save, reload and backup/restore; ledger and directory untouched', () async {

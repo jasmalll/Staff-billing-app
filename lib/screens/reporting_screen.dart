@@ -15,6 +15,7 @@ class ReportingScreen extends StatefulWidget {
   final VoidCallback onDataChanged;
   final VoidCallback onStartNewWork;
   final VoidCallback onSubmitToOuting;
+  final Map<String, int>? retiredNumbers;
 
   const ReportingScreen({
     Key? key,
@@ -27,6 +28,7 @@ class ReportingScreen extends StatefulWidget {
     required this.onDataChanged,
     required this.onStartNewWork,
     required this.onSubmitToOuting,
+    this.retiredNumbers,
   }) : super(key: key);
 
   @override
@@ -34,6 +36,8 @@ class ReportingScreen extends StatefulWidget {
 }
 
 class _ReportingScreenState extends State<ReportingScreen> {
+  late final Map<String, int> _retired = widget.retiredNumbers ?? {};
+
   Future<void> _parseListInput(String text) async {
     List<StaffItem> bList = [];
     List<StaffItem> sList = [];
@@ -321,8 +325,8 @@ class _ReportingScreenState extends State<ReportingScreen> {
               if (name.isNotEmpty) {
                 final list = _listFor(role);
                 final added = StaffItem(
-                  // Highest number + 1: deletions leave gaps that must not be reused twice.
-                  index: list.fold<int>(0, (top, s) => s.index > top ? s.index : top) + 1,
+                  // Above every current and deleted number.
+                  index: list.fold<int>(_retired[role] ?? 0, (top, s) => s.index > top ? s.index : top) + 1,
                   name: name,
                   phone: phoneCtrl.text.trim(),
                   role: role,
@@ -543,9 +547,14 @@ class _ReportingScreenState extends State<ReportingScreen> {
     );
     if (confirmed != true || !mounted) return;
     // Event roster only: the staff directory and advance ledger are not touched.
-    var removed = false;
-    setState(() => removed = _listFor(item.role).remove(item));
-    if (removed) widget.onDataChanged();
+    final list = _listFor(item.role);
+    final at = list.indexWhere((s) => s.id == item.id);
+    if (at < 0) return;
+    setState(() {
+      if (item.index > (_retired[item.role] ?? 0)) _retired[item.role] = item.index;
+      list.removeAt(at);
+    });
+    widget.onDataChanged();
   }
 
   void _confirmNewWorkDialog() {
@@ -594,23 +603,39 @@ class _ReportingScreenState extends State<ReportingScreen> {
       ...widget.houseKeepingList,
     ].where((s) => s.isPresent).length;
 
+    // Tighter app bar spacing on phones so the title keeps its room.
+    final bool narrow = MediaQuery.sizeOf(context).width < 420;
+    final ButtonStyle? compactIcon = narrow
+        ? IconButton.styleFrom(minimumSize: const Size(36, 48), padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap)
+        : null;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        titleSpacing: narrow ? 12 : null,
         title: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Reporting',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.white),
+            const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Reporting',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.white),
+              ),
             ),
             Row(
               children: const [
                 Icon(Icons.check_circle_rounded, color: Color(0xFF4ADE80), size: 10),
                 SizedBox(width: 4),
-                Text(
-                  'Auto-saving changes',
-                  style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                Flexible(
+                  child: Text(
+                    'Auto-saving changes',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                  ),
                 ),
               ],
             ),
@@ -618,29 +643,32 @@ class _ReportingScreenState extends State<ReportingScreen> {
         ),
         actions: [
           IconButton(
+            style: compactIcon,
             tooltip: 'Settings',
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
             icon: const Icon(Icons.settings_outlined, color: Colors.white, size: 21),
           ),
           IconButton(
+            style: compactIcon,
             icon: Icon(Icons.groups_2_outlined, color: Colors.white, size: 21),
             tooltip: 'Manpower directory and saved wages',
             onPressed: _showManpowerDirectory,
           ),
           if (hasData)
             IconButton(
+              style: compactIcon,
               icon: Icon(Icons.refresh_rounded, color: Colors.white70, size: 20),
               tooltip: 'New Work',
               onPressed: _confirmNewWorkDialog,
             ),
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: EdgeInsets.only(right: narrow ? 8 : 12),
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primarySurfaceColor(context),
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: EdgeInsets.symmetric(horizontal: narrow ? 8 : 12, vertical: 8),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                   side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -717,10 +745,18 @@ class _ReportingScreenState extends State<ReportingScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
                     child: Row(children: [
-                      _attendancePill(context, Icons.check_circle_rounded, '$presentCount Present', const Color(0xFF16A36A)),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(children: [
+                            _attendancePill(context, Icons.check_circle_rounded, '$presentCount Present', const Color(0xFF16A36A)),
+                            const SizedBox(width: 8),
+                            _attendancePill(context, Icons.event_busy_rounded, '${totalStaff - presentCount} Absent', const Color(0xFFDC4545)),
+                          ]),
+                        ),
+                      ),
                       const SizedBox(width: 8),
-                      _attendancePill(context, Icons.event_busy_rounded, '${totalStaff - presentCount} Absent', const Color(0xFFDC4545)),
-                      const Spacer(),
                       Text('$totalStaff staff', style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700)),
                     ]),
                   ),
@@ -733,9 +769,11 @@ class _ReportingScreenState extends State<ReportingScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '$totalStaff Staff Members',
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+                        Flexible(
+                          child: Text(
+                            '$totalStaff Staff Members',
+                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
+                          ),
                         ),
                         TextButton.icon(
                           icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
@@ -942,9 +980,12 @@ class _ReportingScreenState extends State<ReportingScreen> {
             style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color, letterSpacing: 0.3),
           ),
           if (subtitle != null)
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.outline),
+            Expanded(
+              child: Text(
+                subtitle,
+                textAlign: TextAlign.end,
+                style: TextStyle(fontSize: 10.5, color: Theme.of(context).colorScheme.outline),
+              ),
             ),
         ],
       ),

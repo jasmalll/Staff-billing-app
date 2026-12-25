@@ -1,4 +1,8 @@
+import 'dart:math';
+
 class StaffItem {
+  /// Stable internal identity. [index] is only the number shown on screen.
+  final String id;
   final int index;
   String name;
   String phone;
@@ -12,6 +16,7 @@ class StaffItem {
   bool isManual; // Added through a form rather than a pasted list
 
   StaffItem({
+    String? id,
     required this.index,
     required this.name,
     required this.phone,
@@ -23,7 +28,12 @@ class StaffItem {
     this.suggestedWage,
     this.outingStatus = '',
     this.isManual = false,
-  });
+  }) : id = (id == null || id.isEmpty) ? _newId() : id;
+
+  static final Random _random = Random();
+
+  static String _newId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${_random.nextInt(0x7fffffff).toRadixString(36)}';
 
   /// Same category and name; phones must agree when both are present.
   bool samePerson(StaffItem other) {
@@ -52,6 +62,7 @@ class StaffItem {
   }
 
   Map<String, dynamic> toMap() => {
+        'id': id,
         'index': index,
         'name': name,
         'phone': phone,
@@ -66,6 +77,7 @@ class StaffItem {
       };
 
   factory StaffItem.fromMap(Map<String, dynamic> map) => StaffItem(
+        id: map['id']?.toString(),
         index: map['index'] ?? 0,
         name: map['name'] ?? '',
         phone: map['phone'] ?? '',

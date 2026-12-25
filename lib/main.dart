@@ -107,6 +107,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
   double taMultiplier = 3.0;
   int groupSize = 10;
   final Map<int, String> groupGpay = {};
+  final Map<String, int> retiredNumbers = {};
 
   final List<StaffItem> sharedBoysList = [];
   final List<StaffItem> sharedSpList = [];
@@ -163,6 +164,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         groupSize = active.groupSize;
         groupGpay.clear();
         groupGpay.addAll(active.groupGpay);
+        retiredNumbers
+          ..clear()
+          ..addAll(active.retiredNumbers);
 
         sharedBoysList.clear();
         sharedBoysList.addAll(active.boys);
@@ -188,6 +192,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         taMultiplier = 3.0;
         groupSize = 10;
         groupGpay.clear();
+        retiredNumbers.clear();
         sharedBoysList.clear();
         sharedSpList.clear();
         sharedCpList.clear();
@@ -218,6 +223,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         groupSize: groupSize,
         staffList: _allStaff,
         groupGpay: groupGpay,
+        retiredNumbers: retiredNumbers,
       );
       await StorageService.saveBill(bill);
     });
@@ -230,12 +236,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
     final current = _allStaff;
     final merge = current.isNotEmpty && current.every((s) => s.isManual);
 
-    void apply(List<StaffItem> target, List<StaffItem> parsed) {
+    void apply(String role, List<StaffItem> target, List<StaffItem> parsed) {
       final result = [...parsed];
       if (merge) {
         for (final manual in target) {
           final at = result.indexWhere((p) => !p.isManual && p.samePerson(manual));
-          final index = at >= 0 ? result[at].index : result.length + 1;
+          final top = result.fold<int>(retiredNumbers[role] ?? 0, (t, s) => s.index > t ? s.index : t);
+          final index = at >= 0 ? result[at].index : top + 1;
           final copy = StaffItem.fromMap({...manual.toMap(), 'index': index});
           if (at >= 0) {
             result[at] = copy;
@@ -250,12 +257,15 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
     }
 
     setState(() {
-      apply(sharedBoysList, boys);
-      apply(sharedSpList, sp);
-      apply(sharedCpList, cp);
-      apply(sharedHostingList, hosting);
-      apply(sharedHouseKeepingList, houseKeeping);
-      if (!merge) currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
+      apply('boy', sharedBoysList, boys);
+      apply('sp', sharedSpList, sp);
+      apply('cp', sharedCpList, cp);
+      apply('hosting', sharedHostingList, hosting);
+      apply('housekeeping', sharedHouseKeepingList, houseKeeping);
+      if (!merge) {
+        currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
+        retiredNumbers.clear();
+      }
     });
     _triggerAutoSave();
   }
@@ -274,6 +284,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
       taMultiplier = 3.0;
       groupSize = 10;
       groupGpay.clear();
+      retiredNumbers.clear();
       sharedBoysList.clear();
       sharedSpList.clear();
       sharedCpList.clear();
@@ -297,6 +308,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
       groupSize = bill.groupSize;
       groupGpay.clear();
       groupGpay.addAll(bill.groupGpay);
+      retiredNumbers
+        ..clear()
+        ..addAll(bill.retiredNumbers);
 
       sharedBoysList.clear();
       sharedBoysList.addAll(bill.boys);
@@ -337,6 +351,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         cpList: sharedCpList,
         hostingList: sharedHostingList,
         houseKeepingList: sharedHouseKeepingList,
+        retiredNumbers: retiredNumbers,
         onListParsed: _onListParsed,
         onDataChanged: _triggerAutoSave,
         onStartNewWork: _startNewWork,
