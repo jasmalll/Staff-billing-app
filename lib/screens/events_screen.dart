@@ -173,7 +173,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   Future<void> _showSpCpWageBreakdown(CateringBill event) async {
     final staff = [...event.spList, ...event.cpList];
-    if (staff.isEmpty && event.hostingCount <= 0) {
+    if (staff.isEmpty && event.hostingCount <= 0 && event.houseKeepingList.isEmpty && event.hostingList.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('This event has no SP or CP staff.')),
       );
@@ -206,7 +206,8 @@ class _EventsScreenState extends State<EventsScreen> {
       'staffName': savedHosting?['staffName']?.toString() ?? 'Hosting',
       'manualTotal': (savedHosting?['manualTotal'] as num?)?.toDouble() ?? 0.0,
     };
-    final hasHosting = event.hostingCount > 0;
+    // Hosting staff records replace the legacy single amount (no double count).
+    final hasHosting = event.hostingCount > 0 && event.hostingList.isEmpty;
 
     const background = Color(0xFF080B0A);
     const surface = Color(0xFF111614);
@@ -693,7 +694,10 @@ class _EventsScreenState extends State<EventsScreen> {
                                   }
                                   event.spCpWageBreakdown = [
                                     ...rows.values.map((row) => Map<String, dynamic>.from(row)),
-                                    if (hasHosting) Map<String, dynamic>.from(hostingRow),
+                                    if (hasHosting)
+                                      Map<String, dynamic>.from(hostingRow)
+                                    else if (savedHosting != null)
+                                      Map<String, dynamic>.from(savedHosting),
                                   ];
                                   await StorageService.saveBill(event);
 
@@ -735,11 +739,20 @@ class _EventsScreenState extends State<EventsScreen> {
                                       if (gpay.isNotEmpty) lines.add('Gpay :- $gpay');
                                     }
                                   }
+                                  var otherStaffTotal = 0.0;
+                                  final otherLines = <String>[];
+                                  for (final section in {'HOSTING': 'hosting', 'HOUSE KEEPING': 'housekeeping'}.entries) {
+                                    if (!event.staffList.any((s) => s.role == section.value)) continue;
+                                    final total = event.totalFor(section.value, event.taMultiplier);
+                                    otherStaffTotal += total;
+                                    otherLines.add('*${section.key} TOTAL :- ${amount(total)}*');
+                                  }
                                   lines.add('');
                                   lines.add('*SP AND CP TOTAL :- ${amount(spCpTotal)}*');
+                                  lines.addAll(otherLines);
                                   lines.add('*BOYS TOTAL :- ${amount(boysTotal)}*');
                                   lines.add('');
-                                  lines.add('*TOTAL :- ${amount(spCpTotal + boysTotal)}*');
+                                  lines.add('*TOTAL :- ${amount(spCpTotal + boysTotal + otherStaffTotal)}*');
                                   await Clipboard.setData(ClipboardData(text: lines.join('\n')));
                                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                                   if (mounted) {
@@ -773,25 +786,7 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   Future<void> _showEventDetails(CateringBill event) async {
-    final boys = event.boys.length;
-    final sp = event.spList.length;
-    final cp = event.cpList.length;
-    final total = boys + sp + cp + event.hostingCount;
-    final summary = 'EVENT DETAILS\n\n'
-        'Site name : ${event.auditoriumName.isEmpty ? 'Site not set' : event.auditoriumName}\n'
-        'Date: ${_date(event.date)}\n'
-        'Event: ${event.eventName.isEmpty ? 'Event' : event.eventName}\n\n'
-        'STAFF COUNT\n\n'
-        'Boys: $boys\n'
-        'SP: $sp\n'
-        'CP: $cp\n'
-        'Hosting: ${event.hostingCount}\n'
-        'Total Staff: $total\n\n'
-        'TOTAL TA: ${_money(event.getAllTotalTa(event.taMultiplier))}\n\n'
-        'OTHER EXPENSES: ${_money(event.otherExpenses)}\n'
-        '${event.otherExpenseItems.isEmpty ? 'No expense breakdown' : event.otherExpenseItems.map((item) => '${item['name']?.toString() ?? 'Expense'}: ${_money((item['amount'] as num?)?.toDouble() ?? 0)}').join('\n')}\n\n'
-        'SETTINGS BILL: ${_money(event.settingExpenses)}\n\n'
-        'TOTAL BILL: ${_money(event.getAllTotalBill(event.taMultiplier))}';
+    final summary = event.eventDetailsText(date: _date(event.date), money: _money);
     await _showCopyDialog(title: 'Event Details', content: summary, successMessage: 'Event details copied');
   }
 
@@ -805,6 +800,8 @@ class _EventsScreenState extends State<EventsScreen> {
         'Date :- ${_date(event.date)}\n\n'
         'Boys total wage :- ${_money(boysWage)}\n\n'
         'SP and CP total wage :- ${_money(spCpWage)}\n\n'
+        '${event.hostingList.isEmpty ? '' : 'Hosting total wage :- ${_money(event.hostingList.fold<double>(0, (sum, x) => sum + x.getEffectiveWage()))}\n\n'}'
+        '${event.houseKeepingList.isEmpty ? '' : 'House Keeping total wage :- ${_money(event.houseKeepingList.fold<double>(0, (sum, x) => sum + x.getEffectiveWage()))}\n\n'}'
         'Total TA :- ${_money(totalTa)}\n\n'
         'Other expenses :- ${_money(event.otherExpenses)}\n\n'
         'Setting bill :- ${_money(event.settingExpenses)}\n\n'
@@ -910,6 +907,8 @@ class _EventsScreenState extends State<EventsScreen> {
         bill.date = selectedDate;
         bill.hostingCount = hostingCount;
         await StorageService.saveBill(bill);
+        StorageService.editedEvent.value = null;
+        StorageService.editedEvent.value = bill;
         await _load();
       }
     }

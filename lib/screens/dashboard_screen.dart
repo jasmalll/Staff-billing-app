@@ -110,7 +110,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Expanded(child: _quickCount('Boys', _bills.fold<int>(0, (v, b) => v + b.boys.length))),
                   Expanded(child: _quickCount('SP', _bills.fold<int>(0, (v, b) => v + b.spList.length))),
                   Expanded(child: _quickCount('CP', _bills.fold<int>(0, (v, b) => v + b.cpList.length))),
-                  Expanded(child: _quickCount('Hosting', _bills.fold<int>(0, (v, b) => v + b.hostingCount))),
+                  Expanded(child: _quickCount('Hosting', _bills.fold<int>(0, (v, b) => v + b.hostingHeadCount))),
                 ]),
               ]),
             )),

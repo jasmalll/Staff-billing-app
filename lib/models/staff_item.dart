@@ -2,13 +2,14 @@ class StaffItem {
   final int index;
   String name;
   String phone;
-  final String role; // 'boy', 'sp', 'cp'
+  final String role; // 'boy', 'sp', 'cp', 'hosting', 'housekeeping'
   String attendance; // '' (blank) -> '✅' -> '🔴'
   double baseTa;
   double minusAmount;
   double wage; // Default 430, editable per staff
   double? suggestedWage; // Master directory suggestion; applied only after supervisor taps
   String outingStatus; // '' -> '✅' -> '❎'
+  bool isManual; // Added through a form rather than a pasted list
 
   StaffItem({
     required this.index,
@@ -21,7 +22,19 @@ class StaffItem {
     this.wage = 430.0,
     this.suggestedWage,
     this.outingStatus = '',
+    this.isManual = false,
   });
+
+  /// Same category and name; phones must agree when both are present.
+  bool samePerson(StaffItem other) {
+    String n(String v) => v.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    String p(String v) {
+      final d = v.replaceAll(RegExp(r'\D'), '');
+      return d.length > 10 ? d.substring(d.length - 10) : d;
+    }
+    if (role != other.role || n(name) != n(other.name)) return false;
+    return p(phone).isEmpty || p(other.phone).isEmpty || p(phone) == p(other.phone);
+  }
 
   bool get isPresent => attendance == '✅';
 
@@ -49,6 +62,7 @@ class StaffItem {
         'wage': wage,
         'suggestedWage': suggestedWage,
         'outingStatus': outingStatus,
+        'isManual': isManual,
       };
 
   factory StaffItem.fromMap(Map<String, dynamic> map) => StaffItem(
@@ -62,5 +76,6 @@ class StaffItem {
         wage: (map['wage'] as num?)?.toDouble() ?? 430.0,
         suggestedWage: (map['suggestedWage'] as num?)?.toDouble(),
         outingStatus: map['outingStatus'] ?? '',
+        isManual: map['isManual'] == true,
       );
 }

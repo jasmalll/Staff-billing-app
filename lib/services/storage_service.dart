@@ -13,6 +13,9 @@ class StorageService {
   static final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
   static final ValueNotifier<int> billsRevision = ValueNotifier<int>(0);
 
+  /// Set when the Events screen edits an event, so the open bill stays in step.
+  static final ValueNotifier<CateringBill?> editedEvent = ValueNotifier<CateringBill?>(null);
+
   static void _notifyDataRestored() {
     dataRevision.value++;
     billsRevision.value++;

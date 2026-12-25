@@ -41,6 +41,60 @@ class CateringBill {
   List<StaffItem> get spList => staffList.where((s) => s.role == 'sp').toList();
   List<StaffItem> get cpList => staffList.where((s) => s.role == 'cp').toList();
 
+  List<StaffItem> get hostingList => staffList.where((s) => s.role == 'hosting').toList();
+  List<StaffItem> get houseKeepingList => staffList.where((s) => s.role == 'housekeeping').toList();
+
+  /// Older events stored only [hostingCount]; use it until Hosting records exist.
+  int get hostingHeadCount => hostingList.isEmpty ? hostingCount : hostingList.length;
+
+  /// Present staff only.
+  int presentFor(String role) => staffList.where((s) => s.role == role && s.isPresent).length;
+
+  /// Sum of (effective wage + TA) for one category.
+  double totalFor(String role, double mult) => staffList
+      .where((s) => s.role == role)
+      .fold(0.0, (sum, s) => sum + s.getTotal(mult));
+
+  /// Text shown and copied from Events > Event Details.
+  String eventDetailsText({required String date, required String Function(num) money}) {
+    String staff(String role) => '${presentFor(role)} - ${money(totalFor(role, taMultiplier))}';
+
+    var hosting = staff('hosting');
+    if (hostingList.isEmpty && hostingCount > 0) {
+      // Legacy event: keep its saved count and manually entered amount.
+      final saved = spCpWageBreakdown.where((e) => e['staffKey'] == '__hosting__');
+      final amount = saved.isEmpty ? 0.0 : (saved.first['manualTotal'] as num?)?.toDouble() ?? 0.0;
+      hosting = '$hostingCount - ${money(amount)}';
+    }
+
+    String expense(String pattern) {
+      final match = RegExp(pattern, caseSensitive: false);
+      return money(otherExpenseItems
+          .where((e) => match.hasMatch(e['name']?.toString().trim() ?? ''))
+          .fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)));
+    }
+
+    return [
+      'EVENT DETAILS',
+      '',
+      'EVENT: $eventName',
+      'DATE: $date',
+      'VENUE: $auditoriumName',
+      '',
+      'BOYS: ${staff('boy')}',
+      'SP: ${staff('sp')}',
+      'CP: ${staff('cp')}',
+      'HOSTING: $hosting',
+      'HOUSE KEEPING: ${staff('housekeeping')}',
+      'SETTINGS: ${money(settingExpenses)}',
+      '',
+      'WIPING CLOTH: ${expense(r'^wiping\s*cloth(e?s)?$')}',
+      'GLOVES: ${expense(r'^(hand\s*)?gloves?$')}',
+      'TA: ${money(getAllTotalTa(taMultiplier))}',
+      'FOOD: ${expense(r'^food$')}',
+    ].join('\n');
+  }
+
   // Total TA includes staff TA only. Other expenses and setting bills are
   // tracked separately and must never be included in staff TA.
   double getAllTotalTa(double mult) {

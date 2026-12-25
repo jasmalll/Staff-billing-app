@@ -13,6 +13,8 @@ class PdfService {
     required List<StaffItem> boysList,
     required List<StaffItem> spList,
     required List<StaffItem> cpList,
+    List<StaffItem> hostingList = const [],
+    List<StaffItem> houseKeepingList = const [],
     required double otherExpenses,
     required double settingExpenses,
     List<Map<String, dynamic>> otherExpenseItems = const [],
@@ -83,6 +85,11 @@ class PdfService {
     for (var c in cpList) {
       allStaffTa += c.getCalculatedTa(multiplier);
       allStaffBill += c.getTotal(multiplier);
+    }
+
+    for (var h in [...hostingList, ...houseKeepingList]) {
+      allStaffTa += h.getCalculatedTa(multiplier);
+      allStaffBill += h.getTotal(multiplier);
     }
 
     final grandTotalTa = allStaffTa;
@@ -191,11 +198,6 @@ class PdfService {
           // -------------------------------------------------------------------
           pw.Table(
             border: pw.TableBorder.all(color: borderColor, width: 0.8),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(1),
-              1: pw.FlexColumnWidth(1),
-              2: pw.FlexColumnWidth(1),
-            },
             children: [
               pw.TableRow(
                 decoration: pw.BoxDecoration(color: lightNavyTint),
@@ -203,6 +205,8 @@ class PdfService {
                   _buildSummaryHeaderCell('BOYS', slateBlue),
                   _buildSummaryHeaderCell('SUPERVISORS', slateBlue),
                   _buildSummaryHeaderCell('CAPTAINS', slateBlue),
+                  if (hostingList.isNotEmpty) _buildSummaryHeaderCell('HOSTING', slateBlue),
+                  if (houseKeepingList.isNotEmpty) _buildSummaryHeaderCell('HOUSE KEEPING', slateBlue),
                 ],
               ),
               pw.TableRow(
@@ -211,6 +215,8 @@ class PdfService {
                   _buildSummaryValueCell('${boysList.length}', charcoal),
                   _buildSummaryValueCell('${spList.length}', charcoal),
                   _buildSummaryValueCell('${cpList.length}', charcoal),
+                  if (hostingList.isNotEmpty) _buildSummaryValueCell('${hostingList.length}', charcoal),
+                  if (houseKeepingList.isNotEmpty) _buildSummaryValueCell('${houseKeepingList.length}', charcoal),
                 ],
               ),
             ],
@@ -435,6 +441,38 @@ class PdfService {
             _buildSpecialRoleSection(
               title: 'CAPTAINS (CP)',
               list: cpList,
+              multiplier: multiplier,
+              deepNavy: deepNavy,
+              slateBlue: slateBlue,
+              charcoal: charcoal,
+              offWhite: offWhite,
+              borderColor: borderColor,
+              lightNavyTint: lightNavyTint,
+              formatCurrency: formatCurrency,
+            ),
+          ],
+
+          if (hostingList.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            _buildSpecialRoleSection(
+              title: 'HOSTING',
+              list: hostingList,
+              multiplier: multiplier,
+              deepNavy: deepNavy,
+              slateBlue: slateBlue,
+              charcoal: charcoal,
+              offWhite: offWhite,
+              borderColor: borderColor,
+              lightNavyTint: lightNavyTint,
+              formatCurrency: formatCurrency,
+            ),
+          ],
+
+          if (houseKeepingList.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            _buildSpecialRoleSection(
+              title: 'HOUSE KEEPING',
+              list: houseKeepingList,
               multiplier: multiplier,
               deepNavy: deepNavy,
               slateBlue: slateBlue,

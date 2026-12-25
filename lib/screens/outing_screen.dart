@@ -19,6 +19,8 @@ class OutingScreen extends StatefulWidget {
   final int groupSize; // 10, 11, 12, 13, 14, 15
   final Map<int, String> groupGpay;
   final List<StaffItem> boysList;
+  final List<StaffItem> hostingList;
+  final List<StaffItem> houseKeepingList;
   final List<StaffItem> spList;
   final List<StaffItem> cpList;
   final ValueChanged<String> onUpdateAuditorium;
@@ -46,6 +48,8 @@ class OutingScreen extends StatefulWidget {
     required this.boysList,
     required this.spList,
     required this.cpList,
+    required this.hostingList,
+    required this.houseKeepingList,
     required this.onUpdateAuditorium,
     required this.onUpdateDate,
     required this.onUpdateOtherExp,
@@ -114,33 +118,17 @@ class _OutingScreenState extends State<OutingScreen> {
     super.dispose();
   }
 
-  double get allStaffTa {
-    double t = 0;
-    for (var b in widget.boysList) {
-      t += b.getCalculatedTa(widget.multiplier);
-    }
-    for (var s in widget.spList) {
-      t += s.getCalculatedTa(widget.multiplier);
-    }
-    for (var c in widget.cpList) {
-      t += c.getCalculatedTa(widget.multiplier);
-    }
-    return t;
-  }
+  List<StaffItem> get _allStaff => [
+        ...widget.boysList,
+        ...widget.spList,
+        ...widget.cpList,
+        ...widget.hostingList,
+        ...widget.houseKeepingList,
+      ];
 
-  double get allStaffBill {
-    double t = 0;
-    for (var b in widget.boysList) {
-      t += b.getTotal(widget.multiplier);
-    }
-    for (var s in widget.spList) {
-      t += s.getTotal(widget.multiplier);
-    }
-    for (var c in widget.cpList) {
-      t += c.getTotal(widget.multiplier);
-    }
-    return t;
-  }
+  double get allStaffTa => _allStaff.fold(0.0, (t, s) => t + s.getCalculatedTa(widget.multiplier));
+
+  double get allStaffBill => _allStaff.fold(0.0, (t, s) => t + s.getTotal(widget.multiplier));
 
   // TA-il settings koodilla
   double get grandTotalTa => allStaffTa;
@@ -358,6 +346,15 @@ class _OutingScreenState extends State<OutingScreen> {
       }
       sb.writeln();
     }
+    for (final section in {'HOSTING': widget.hostingList, 'HOUSE KEEPING': widget.houseKeepingList}.entries) {
+      if (section.value.isEmpty) continue;
+      sb.writeln('*${section.key}*');
+      for (final staff in section.value) {
+        final phone = staff.phone.trim();
+        sb.writeln('${staff.index}. ${staff.name.trim()}${phone.isNotEmpty ? '  $phone' : ''}');
+      }
+      sb.writeln();
+    }
     return sb.toString().trim();
   }
 
@@ -496,6 +493,24 @@ class _OutingScreenState extends State<OutingScreen> {
       sb.writeln('Total bill:- ${cpBill.toInt()}\n');
     }
 
+    for (final section in {'Hosting': widget.hostingList, 'House Keeping': widget.houseKeepingList}.entries) {
+      if (section.value.isEmpty) continue;
+      sb.writeln(section.key);
+      for (final s in section.value) {
+        if (!s.isPresent) {
+          sb.writeln(' ${s.name}');
+        } else {
+          final check = s.outingStatus.isNotEmpty ? ' ${s.outingStatus}' : '';
+          final wage = s.minusAmount > 0 ? '(${s.wage.toInt()} - ${s.minusAmount.toInt()})' : '${s.wage.toInt()}';
+          sb.writeln('${s.name}  $wage + ${s.getCalculatedTa(widget.multiplier).toInt()} = ${s.getTotal(widget.multiplier).toInt()}$check');
+        }
+      }
+      final ta = section.value.fold<double>(0, (sum, s) => sum + s.getCalculatedTa(widget.multiplier));
+      final bill = section.value.fold<double>(0, (sum, s) => sum + s.getTotal(widget.multiplier));
+      sb.writeln('\nTotal ta:- ${ta.toInt()}');
+      sb.writeln('Total bill:- ${bill.toInt()}\n');
+    }
+
     sb.writeln('\n\n');
     sb.writeln('Other expenses:- ${widget.otherExpenses.toInt()}');
     if (widget.settingExpenses > 0) {
@@ -509,7 +524,7 @@ class _OutingScreenState extends State<OutingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    bool hasData = widget.boysList.isNotEmpty || widget.spList.isNotEmpty || widget.cpList.isNotEmpty;
+    bool hasData = _allStaff.isNotEmpty;
 
     if (!hasData) {
       return Scaffold(
@@ -642,6 +657,8 @@ class _OutingScreenState extends State<OutingScreen> {
                 boysList: widget.boysList,
                 spList: widget.spList,
                 cpList: widget.cpList,
+                hostingList: widget.hostingList,
+                houseKeepingList: widget.houseKeepingList,
                 otherExpenses: widget.otherExpenses,
                 settingExpenses: widget.settingExpenses,
                 otherExpenseItems: widget.otherExpenseItems,
@@ -991,6 +1008,16 @@ class _OutingScreenState extends State<OutingScreen> {
 
                   if (widget.cpList.isNotEmpty) ...[
                     _buildSpecialRoleSection('CAPTAINS (CP)', widget.cpList, AppColors.roleCp),
+                    const SizedBox(height: 14),
+                  ],
+
+                  if (widget.hostingList.isNotEmpty) ...[
+                    _buildSpecialRoleSection('HOSTING', widget.hostingList, AppColors.roleSp),
+                    const SizedBox(height: 14),
+                  ],
+
+                  if (widget.houseKeepingList.isNotEmpty) ...[
+                    _buildSpecialRoleSection('HOUSE KEEPING', widget.houseKeepingList, AppColors.roleCp),
                     const SizedBox(height: 14),
                   ],
                 ],

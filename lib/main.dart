@@ -111,12 +111,34 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
   final List<StaffItem> sharedBoysList = [];
   final List<StaffItem> sharedSpList = [];
   final List<StaffItem> sharedCpList = [];
+  final List<StaffItem> sharedHostingList = [];
+  final List<StaffItem> sharedHouseKeepingList = [];
+
+  List<StaffItem> get _allStaff => [
+        ...sharedBoysList,
+        ...sharedSpList,
+        ...sharedCpList,
+        ...sharedHostingList,
+        ...sharedHouseKeepingList,
+      ];
+
+  void _onEventEdited() {
+    final bill = StorageService.editedEvent.value;
+    if (!mounted || bill == null || bill.id != currentBillId) return;
+    setState(() {
+      auditoriumName = bill.auditoriumName;
+      eventName = bill.eventName;
+      hostingCount = bill.hostingCount;
+      eventDate = bill.date;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _restoreActiveBillFromStorage();
     StorageService.dataRevision.addListener(_onRestoredDataChanged);
+    StorageService.editedEvent.addListener(_onEventEdited);
   }
 
   void _onRestoredDataChanged() {
@@ -148,6 +170,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         sharedSpList.addAll(active.spList);
         sharedCpList.clear();
         sharedCpList.addAll(active.cpList);
+        sharedHostingList.clear();
+        sharedHostingList.addAll(active.hostingList);
+        sharedHouseKeepingList.clear();
+        sharedHouseKeepingList.addAll(active.houseKeepingList);
       });
     } else if (mounted) {
       setState(() {
@@ -165,6 +191,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         sharedBoysList.clear();
         sharedSpList.clear();
         sharedCpList.clear();
+        sharedHostingList.clear();
+        sharedHouseKeepingList.clear();
       });
     }
   }
@@ -172,7 +200,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
   void _triggerAutoSave() {
     _debounceSaveTimer?.cancel();
     _debounceSaveTimer = Timer(const Duration(milliseconds: 300), () async {
+      // Keep the wage breakdown saved by the Events screen; autosave used to erase it.
+      final id = currentBillId;
+      final stored = (await StorageService.getAllBills()).where((b) => b.id == id);
+      if (id != currentBillId) return; // Bill switched while reading.
       final bill = CateringBill(
+        spCpWageBreakdown: stored.isEmpty ? null : stored.first.spCpWageBreakdown,
         id: currentBillId,
         auditoriumName: auditoriumName.trim(),
         eventName: eventName.trim(),
@@ -183,22 +216,46 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         otherExpenseItems: otherExpenseItems,
         taMultiplier: taMultiplier,
         groupSize: groupSize,
-        staffList: [...sharedBoysList, ...sharedSpList, ...sharedCpList],
+        staffList: _allStaff,
         groupGpay: groupGpay,
       );
       await StorageService.saveBill(bill);
     });
   }
 
-  void _onListParsed(List<StaffItem> boys, List<StaffItem> sp, List<StaffItem> cp) {
+  void _onListParsed(List<StaffItem> boys, List<StaffItem> sp, List<StaffItem> cp,
+      List<StaffItem> hosting, List<StaffItem> houseKeeping) {
+    // A roster made only of form-added staff is merged with the pasted list in
+    // the same bill. Otherwise a pasted list starts a new bill, as before.
+    final current = _allStaff;
+    final merge = current.isNotEmpty && current.every((s) => s.isManual);
+
+    void apply(List<StaffItem> target, List<StaffItem> parsed) {
+      final result = [...parsed];
+      if (merge) {
+        for (final manual in target) {
+          final at = result.indexWhere((p) => !p.isManual && p.samePerson(manual));
+          final index = at >= 0 ? result[at].index : result.length + 1;
+          final copy = StaffItem.fromMap({...manual.toMap(), 'index': index});
+          if (at >= 0) {
+            result[at] = copy;
+          } else {
+            result.add(copy);
+          }
+        }
+      }
+      target
+        ..clear()
+        ..addAll(result);
+    }
+
     setState(() {
-      sharedBoysList.clear();
-      sharedBoysList.addAll(boys);
-      sharedSpList.clear();
-      sharedSpList.addAll(sp);
-      sharedCpList.clear();
-      sharedCpList.addAll(cp);
-      currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
+      apply(sharedBoysList, boys);
+      apply(sharedSpList, sp);
+      apply(sharedCpList, cp);
+      apply(sharedHostingList, hosting);
+      apply(sharedHouseKeepingList, houseKeeping);
+      if (!merge) currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
     });
     _triggerAutoSave();
   }
@@ -220,6 +277,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
       sharedBoysList.clear();
       sharedSpList.clear();
       sharedCpList.clear();
+      sharedHostingList.clear();
+      sharedHouseKeepingList.clear();
       _currentIndex = 1;
     });
   }
@@ -245,6 +304,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
       sharedSpList.addAll(bill.spList);
       sharedCpList.clear();
       sharedCpList.addAll(bill.cpList);
+      sharedHostingList.clear();
+      sharedHostingList.addAll(bill.hostingList);
+      sharedHouseKeepingList.clear();
+      sharedHouseKeepingList.addAll(bill.houseKeepingList);
 
       _currentIndex = 2;
     });
@@ -254,6 +317,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
   @override
   void dispose() {
     StorageService.dataRevision.removeListener(_onRestoredDataChanged);
+    StorageService.editedEvent.removeListener(_onEventEdited);
     _debounceSaveTimer?.cancel();
     _pageFade.dispose();
     super.dispose();
@@ -271,6 +335,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         boysList: sharedBoysList,
         spList: sharedSpList,
         cpList: sharedCpList,
+        hostingList: sharedHostingList,
+        houseKeepingList: sharedHouseKeepingList,
         onListParsed: _onListParsed,
         onDataChanged: _triggerAutoSave,
         onStartNewWork: _startNewWork,
@@ -294,6 +360,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         boysList: sharedBoysList,
         spList: sharedSpList,
         cpList: sharedCpList,
+        hostingList: sharedHostingList,
+        houseKeepingList: sharedHouseKeepingList,
         onUpdateAuditorium: (val) {
           auditoriumName = val;
           _triggerAutoSave();

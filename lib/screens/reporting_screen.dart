@@ -9,7 +9,9 @@ class ReportingScreen extends StatefulWidget {
   final List<StaffItem> boysList;
   final List<StaffItem> spList;
   final List<StaffItem> cpList;
-  final Function(List<StaffItem>, List<StaffItem>, List<StaffItem>) onListParsed;
+  final List<StaffItem> hostingList;
+  final List<StaffItem> houseKeepingList;
+  final Function(List<StaffItem>, List<StaffItem>, List<StaffItem>, List<StaffItem>, List<StaffItem>) onListParsed;
   final VoidCallback onDataChanged;
   final VoidCallback onStartNewWork;
   final VoidCallback onSubmitToOuting;
@@ -19,6 +21,8 @@ class ReportingScreen extends StatefulWidget {
     required this.boysList,
     required this.spList,
     required this.cpList,
+    required this.hostingList,
+    required this.houseKeepingList,
     required this.onListParsed,
     required this.onDataChanged,
     required this.onStartNewWork,
@@ -34,6 +38,8 @@ class _ReportingScreenState extends State<ReportingScreen> {
     List<StaffItem> bList = [];
     List<StaffItem> sList = [];
     List<StaffItem> cList = [];
+    List<StaffItem> hList = [];
+    List<StaffItem> kList = [];
 
     final lines = text.split('\n');
     String currentRole = 'boy';
@@ -55,9 +61,17 @@ class _ReportingScreenState extends State<ReportingScreen> {
         continue;
       }
 
+      final header = RegExp(r'^\*?\s*(hosting|house[\s-]*keeping)\s*(staff)?\s*[:\-]?\s*\*?\s*[:\-]?$', caseSensitive: false)
+          .firstMatch(line);
+      if (header != null) {
+        currentRole = header.group(1)!.toLowerCase() == 'hosting' ? 'hosting' : 'housekeeping';
+        continue;
+      }
+
       line = line.replaceAll('👉🏻', '').replaceAll('👉', '').trim();
 
-      if (currentRole == 'boy') {
+      if (currentRole == 'boy' || currentRole == 'hosting' || currentRole == 'housekeeping') {
+        final target = currentRole == 'boy' ? bList : (currentRole == 'hosting' ? hList : kList);
         String clean = line;
         if (RegExp(r'^\d+[\.\)]').hasMatch(clean)) {
           clean = clean.replaceFirst(RegExp(r'^\d+[\.\)]'), '').trim();
@@ -74,11 +88,12 @@ class _ReportingScreenState extends State<ReportingScreen> {
           name = clean.replaceAll(';', '').trim();
         }
 
-        bList.add(StaffItem(
-          index: bIdx++,
-          name: name.isEmpty ? 'Staff $bIdx' : name,
+        final index = currentRole == 'boy' ? bIdx++ : target.length + 1;
+        target.add(StaffItem(
+          index: index,
+          name: name.isEmpty ? 'Staff ${index + 1}' : name,
           phone: phone,
-          role: 'boy',
+          role: currentRole,
           attendance: '',
         ));
       } else if (currentRole == 'sp') {
@@ -108,9 +123,10 @@ class _ReportingScreenState extends State<ReportingScreen> {
       final v = value.trim().toLowerCase();
       if (v == 'sp') return 'sp';
       if (v == 'cp') return 'cp';
+      if (v == 'hosting' || v == 'housekeeping') return v;
       return 'boy';
     }
-    for (final staff in [...bList, ...sList, ...cList]) {
+    for (final staff in [...bList, ...sList, ...cList, ...hList, ...kList]) {
       final role = normCategory(staff.role);
       final match = directory.where((saved) {
         if (normCategory(saved['category']?.toString() ?? 'boy') != role) return false;
@@ -128,7 +144,7 @@ class _ReportingScreenState extends State<ReportingScreen> {
       }
     }
     if (!mounted) return;
-    widget.onListParsed(bList, sList, cList);
+    widget.onListParsed(bList, sList, cList, hList, kList);
     setState(() {});
   }
 
@@ -153,7 +169,7 @@ class _ReportingScreenState extends State<ReportingScreen> {
         ElevatedButton(
           onPressed: () {
             var updated = 0;
-            for (final item in [...widget.boysList, ...widget.spList, ...widget.cpList]) {
+            for (final item in [...widget.boysList, ...widget.spList, ...widget.cpList, ...widget.hostingList, ...widget.houseKeepingList]) {
               final wage = item.suggestedWage;
               if (wage != null) {
                 item.wage = wage;
@@ -220,6 +236,39 @@ class _ReportingScreenState extends State<ReportingScreen> {
     );
   }
 
+  static const Map<String, String> _categories = {
+    'boy': 'BOYS',
+    'sp': 'SP',
+    'cp': 'CP',
+    'hosting': 'HOSTING',
+    'housekeeping': 'HOUSE KEEPING',
+  };
+
+  List<StaffItem> _listFor(String role) => switch (role) {
+        'sp' => widget.spList,
+        'cp' => widget.cpList,
+        'hosting' => widget.hostingList,
+        'housekeeping' => widget.houseKeepingList,
+        _ => widget.boysList,
+      };
+
+  Future<void> _showCategoryPicker() async {
+    final role = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Add Staff'),
+        children: _categories.entries
+            .map((e) => SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, e.key),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  child: Text(e.value, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ))
+            .toList(),
+      ),
+    );
+    if (role != null && mounted) _showAddExtraStaffDialog(role);
+  }
+
   void _showAddExtraStaffDialog(String role) {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
@@ -229,7 +278,7 @@ class _ReportingScreenState extends State<ReportingScreen> {
         backgroundColor: Theme.of(ctx).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          'Add Extra ${role == 'boy' ? 'Boy' : (role == 'sp' ? 'SP' : 'CP')}',
+          'Add ${_categories[role]} Staff',
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
         ),
         content: Column(
@@ -270,33 +319,22 @@ class _ReportingScreenState extends State<ReportingScreen> {
             onPressed: () {
               final name = nameCtrl.text.trim();
               if (name.isNotEmpty) {
-                setState(() {
-                  if (role == 'boy') {
-                    int nextIdx = widget.boysList.length + 1;
-                    widget.boysList.add(StaffItem(
-                      index: nextIdx,
-                      name: name,
-                      phone: phoneCtrl.text.trim(),
-                      role: 'boy',
-                    ));
-                  } else if (role == 'sp') {
-                    int nextIdx = widget.spList.length + 1;
-                    widget.spList.add(StaffItem(
-                      index: nextIdx,
-                      name: name,
-                      phone: phoneCtrl.text.trim(),
-                      role: 'sp',
-                    ));
-                  } else if (role == 'cp') {
-                    int nextIdx = widget.cpList.length + 1;
-                    widget.cpList.add(StaffItem(
-                      index: nextIdx,
-                      name: name,
-                      phone: phoneCtrl.text.trim(),
-                      role: 'cp',
-                    ));
-                  }
-                });
+                final list = _listFor(role);
+                final added = StaffItem(
+                  index: list.length + 1,
+                  name: name,
+                  phone: phoneCtrl.text.trim(),
+                  role: role,
+                  isManual: true,
+                );
+                if (list.any(added.samePerson)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('$name is already in ${_categories[role]}.')),
+                  );
+                  Navigator.pop(ctx);
+                  return;
+                }
+                setState(() => list.add(added));
                 widget.onDataChanged();
               }
               Navigator.pop(ctx);
@@ -508,12 +546,16 @@ class _ReportingScreenState extends State<ReportingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasData = widget.boysList.isNotEmpty || widget.spList.isNotEmpty || widget.cpList.isNotEmpty;
-    final int totalStaff = widget.boysList.length + widget.spList.length + widget.cpList.length;
+    final bool hasData = widget.boysList.isNotEmpty || widget.spList.isNotEmpty || widget.cpList.isNotEmpty ||
+        widget.hostingList.isNotEmpty || widget.houseKeepingList.isNotEmpty;
+    final int totalStaff = widget.boysList.length + widget.spList.length + widget.cpList.length +
+        widget.hostingList.length + widget.houseKeepingList.length;
     final int presentCount = [
       ...widget.boysList,
       ...widget.spList,
       ...widget.cpList,
+      ...widget.hostingList,
+      ...widget.houseKeepingList,
     ].where((s) => s.isPresent).length;
 
     return Scaffold(
@@ -624,6 +666,12 @@ class _ReportingScreenState extends State<ReportingScreen> {
                         ),
                         onPressed: _showAddListDialog,
                       ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                        label: const Text('Add Staff'),
+                        onPressed: _showCategoryPicker,
+                      ),
                     ],
                   ),
                 ),
@@ -653,9 +701,10 @@ class _ReportingScreenState extends State<ReportingScreen> {
                           '$totalStaff Staff Members',
                           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Theme.of(context).colorScheme.onSurface),
                         ),
-                        Text(
-                          'Live attendance',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        TextButton.icon(
+                          icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                          label: const Text('Add Staff'),
+                          onPressed: _showCategoryPicker,
                         ),
                       ],
                     ),
@@ -762,6 +811,38 @@ class _ReportingScreenState extends State<ReportingScreen> {
                               icon: Icon(Icons.add_rounded, size: 16, color: AppColors.roleCp),
                               label: Text(
                                 '+ Add Extra CP',
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.roleCp),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                        if (widget.hostingList.isNotEmpty) ...[
+                          _buildSectionHeader('HOSTING', AppColors.roleSp, null),
+                          _buildStaffCard(widget.hostingList),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => _showAddExtraStaffDialog('hosting'),
+                              icon: Icon(Icons.add_rounded, size: 16, color: AppColors.roleSp),
+                              label: Text(
+                                '+ Add Extra Hosting',
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.roleSp),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                        if (widget.houseKeepingList.isNotEmpty) ...[
+                          _buildSectionHeader('HOUSE KEEPING', AppColors.roleCp, null),
+                          _buildStaffCard(widget.houseKeepingList),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => _showAddExtraStaffDialog('housekeeping'),
+                              icon: Icon(Icons.add_rounded, size: 16, color: AppColors.roleCp),
+                              label: Text(
+                                '+ Add Extra House Keeping',
                                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.roleCp),
                               ),
                             ),
