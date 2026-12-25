@@ -8,6 +8,7 @@ class StaffRowItem extends StatefulWidget {
   final VoidCallback onDataChanged;
   final VoidCallback onEditDetails;
   final VoidCallback onEditWage;
+  final VoidCallback? onDelete;
 
   const StaffRowItem({
     Key? key,
@@ -15,6 +16,7 @@ class StaffRowItem extends StatefulWidget {
     required this.onDataChanged,
     required this.onEditDetails,
     required this.onEditWage,
+    this.onDelete,
   }) : super(key: key);
 
   @override
@@ -109,6 +111,18 @@ class _StaffRowItemState extends State<StaffRowItem> {
                       ),
                       const SizedBox(width: 4),
                       Icon(Icons.edit_rounded, size: 11, color: Colors.grey.shade400),
+                      if (widget.onDelete != null)
+                        Tooltip(
+                          message: 'Delete staff',
+                          child: InkWell(
+                            onTap: widget.onDelete,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              child: Icon(Icons.delete_outline_rounded, size: 13, color: AppColors.dangerText(context)),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   if (widget.item.phone.isNotEmpty)

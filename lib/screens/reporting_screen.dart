@@ -321,7 +321,8 @@ class _ReportingScreenState extends State<ReportingScreen> {
               if (name.isNotEmpty) {
                 final list = _listFor(role);
                 final added = StaffItem(
-                  index: list.length + 1,
+                  // Highest number + 1: deletions leave gaps that must not be reused twice.
+                  index: list.fold<int>(0, (top, s) => s.index > top ? s.index : top) + 1,
                   name: name,
                   phone: phoneCtrl.text.trim(),
                   role: role,
@@ -510,6 +511,41 @@ class _ReportingScreenState extends State<ReportingScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDeleteStaff(StaffItem item) async {
+    FocusScope.of(context).unfocus();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('#${item.index} ${item.name}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        content: Text(
+          'Are you sure you want to remove this staff member?',
+          style: TextStyle(fontSize: 13, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    // Event roster only: the staff directory and advance ledger are not touched.
+    var removed = false;
+    setState(() => removed = _listFor(item.role).remove(item));
+    if (removed) widget.onDataChanged();
   }
 
   void _confirmNewWorkDialog() {
@@ -927,7 +963,7 @@ class _ReportingScreenState extends State<ReportingScreen> {
         child: Column(
           children: list
               .map((item) => StaffRowItem(
-                    key: ValueKey(item.index),
+                    key: ObjectKey(item),
                     item: item,
                     onDataChanged: () {
                       if (mounted) setState(() {}); // Recalculate Present/Absent immediately.
@@ -935,6 +971,7 @@ class _ReportingScreenState extends State<ReportingScreen> {
                     },
                     onEditDetails: () => _editNamePhoneDialog(item),
                     onEditWage: () => _editStaffWageDialog(item),
+                    onDelete: () => _confirmDeleteStaff(item),
                   ))
               .toList(),
         ),
