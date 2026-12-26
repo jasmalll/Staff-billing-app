@@ -172,10 +172,23 @@ class _EventsScreenState extends State<EventsScreen> {
 
 
   Future<void> _showSpCpWageBreakdown(CateringBill event) async {
-    final staff = [...event.spList, ...event.cpList];
-    if (staff.isEmpty && event.hostingCount <= 0 && event.houseKeepingList.isEmpty && event.hostingList.isEmpty) {
+    // Each record has exactly one role, so nobody appears in two categories.
+    final byRole = <String, List<StaffItem>>{
+      'sp': event.spList,
+      'cp': event.cpList,
+      'hosting': event.hostingList,
+      'housekeeping': event.houseKeepingList,
+    };
+    final staff = byRole.values.expand((list) => list).toList();
+    // Display label only; the stored name is never changed.
+    String displayName(StaffItem person) => switch (person.role) {
+          'hosting' => '${person.name} (Hosting)',
+          'housekeeping' => '${person.name} (Housekeeping)',
+          _ => person.name,
+        };
+    if (staff.isEmpty && event.hostingCount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This event has no SP or CP staff.')),
+        const SnackBar(content: Text('This event has no SP, CP, Hosting or Housekeeping staff.')),
       );
       return;
     }
@@ -244,6 +257,12 @@ class _EventsScreenState extends State<EventsScreen> {
           double staffTotal() => staff.fold<double>(0, (sum, person) => sum + rowTotal(person));
           double hostingTotal() => hasHosting ? ((hostingRow['manualTotal'] as num?)?.toDouble() ?? 0.0) : 0.0;
           final grandTotal = staffTotal() + hostingTotal();
+          final memberCount = staff.length + (hasHosting ? 1 : 0);
+          // The legacy single Hosting amount belongs to the Hosting category.
+          int categoryCount(String role) => byRole[role]!.length + (role == 'hosting' && hasHosting ? 1 : 0);
+          double categoryTotal(String role) =>
+              byRole[role]!.fold<double>(0, (sum, person) => sum + rowTotal(person)) +
+              (role == 'hosting' ? hostingTotal() : 0.0);
           final screenHeight = MediaQuery.of(ctx).size.height;
 
           Widget staffCard(StaffItem person) {
@@ -285,8 +304,8 @@ class _EventsScreenState extends State<EventsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                person.name,
-                                maxLines: 1,
+                                displayName(person),
+                                maxLines: person.role == 'sp' || person.role == 'cp' ? 1 : 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
                               ),
@@ -323,7 +342,7 @@ class _EventsScreenState extends State<EventsScreen> {
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
                               onTap: () async {
-                                final edited = await _editBreakdownAmount(amount, '${expense['name']} · ${person.name}');
+                                final edited = await _editBreakdownAmount(amount, '${expense['name']} · ${displayName(person)}');
                                 if (edited != null) setDialogState(() => expense['amount'] = edited);
                               },
                               child: Padding(
@@ -488,7 +507,7 @@ class _EventsScreenState extends State<EventsScreen> {
                         InkWell(
                           borderRadius: BorderRadius.circular(8),
                           onTap: () async {
-                            final edited = await _editBreakdownAmount(rowTotal(person), 'Total · ${person.name}');
+                            final edited = await _editBreakdownAmount(rowTotal(person), 'Total · ${displayName(person)}');
                             if (edited != null) setDialogState(() => row['manualTotal'] = edited);
                           },
                           child: Padding(
@@ -540,6 +559,24 @@ class _EventsScreenState extends State<EventsScreen> {
                   const SizedBox(height: 5),
                   const Text('Hosting amount · tap the total to edit', style: TextStyle(color: muted, fontSize: 11)),
                 ]),
+              ),
+            );
+          }
+
+          Widget categoryHeader(String role, String title) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(3, 4, 3, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$title  ·  ${categoryCount(role)}',
+                      style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(_money(categoryTotal(role)), style: const TextStyle(color: mint, fontSize: 13, fontWeight: FontWeight.w900)),
+                ],
               ),
             );
           }
@@ -608,7 +645,7 @@ class _EventsScreenState extends State<EventsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('TOTAL STAFF', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .8)),
-                              Text('${staff.length + (hasHosting ? 1 : 0)}', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                              Text('$memberCount', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                             ],
                           ),
                           const SizedBox(width: 14),
@@ -637,16 +674,27 @@ class _EventsScreenState extends State<EventsScreen> {
                       children: [
                         const Text('STAFF BREAKDOWN', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
                         const Spacer(),
-                        Text('${staff.length + (hasHosting ? 1 : 0)} MEMBERS', style: const TextStyle(color: mint, fontSize: 10, fontWeight: FontWeight.w800)),
+                        Text('$memberCount MEMBERS', style: const TextStyle(color: mint, fontSize: 10, fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ),
                   Expanded(
-                    child: ListView.builder(
+                    child: ListView(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: staff.length + (hasHosting ? 1 : 0),
-                      itemBuilder: (context, index) => index < staff.length ? staffCard(staff[index]) : hostingCard(),
+                      children: [
+                        for (final section in const {
+                          'sp': 'SP STAFF BREAKDOWN',
+                          'cp': 'CP STAFF BREAKDOWN',
+                          'hosting': 'HOSTING STAFF BREAKDOWN',
+                          'housekeeping': 'HOUSEKEEPING STAFF BREAKDOWN',
+                        }.entries)
+                          if (categoryCount(section.key) > 0) ...[
+                            categoryHeader(section.key, section.value),
+                            for (final person in byRole[section.key]!) staffCard(person),
+                            if (section.key == 'hosting' && hasHosting) hostingCard(),
+                          ],
+                      ],
                     ),
                   ),
                   Container(
@@ -706,19 +754,35 @@ class _EventsScreenState extends State<EventsScreen> {
                                   final eventTitle = event.auditoriumName.trim().isNotEmpty ? event.auditoriumName.trim() : event.eventName.trim();
                                   if (eventTitle.isNotEmpty) lines.add('*${eventTitle.toUpperCase()}*');
                                   if (lines.isNotEmpty) lines.add('');
-                                  for (final person in staff) {
-                                    lines.add('${person.name} :- ${amount(rowTotal(person))}');
+                                  for (final section in const {
+                                    'sp': 'SP',
+                                    'cp': 'CP',
+                                    'hosting': 'HOSTING',
+                                    'housekeeping': 'HOUSE KEEPING',
+                                  }.entries) {
+                                    if (categoryCount(section.key) > 0) {
+                                      lines.add('*${section.value} STAFF (${categoryCount(section.key)})*');
+                                      for (final person in byRole[section.key]!) {
+                                        lines.add('${displayName(person)} :- ${amount(rowTotal(person))}');
+                                      }
+                                      if (section.key == 'hosting' && hasHosting) {
+                                        final hostingName = (hostingRow['staffName']?.toString().trim().isNotEmpty ?? false)
+                                            ? hostingRow['staffName'].toString().trim()
+                                            : 'Hosting';
+                                        final label = hostingName.toLowerCase().contains('hosting') ? hostingName : '$hostingName (Hosting)';
+                                        lines.add('$label :- ${amount(hostingTotal())}');
+                                      }
+                                      lines.add('*${section.value} TOTAL :- ${amount(categoryTotal(section.key))}*');
+                                      lines.add('');
+                                    }
+                                    // Combined SP/CP figure, right after the CP section.
+                                    if (section.key == 'cp' && categoryCount('sp') + categoryCount('cp') > 0) {
+                                      lines.add('*SP AND CP TOTAL :- ${amount(categoryTotal('sp') + categoryTotal('cp'))}*');
+                                      lines.add('');
+                                    }
                                   }
-                                  if (hasHosting) {
-                                    final hostingName = (hostingRow['staffName']?.toString().trim().isNotEmpty ?? false)
-                                        ? hostingRow['staffName'].toString().trim()
-                                        : 'Hosting';
-                                    final label = hostingName.toLowerCase().contains('hosting') ? hostingName : '$hostingName (Hosting)';
-                                    lines.add('$label :- ${amount(hostingTotal())}');
-                                  }
-                                  final spCpTotal = grandTotal;
-                                  lines.add('');
-                                  lines.add('*SP AND CP TOTAL :- ${amount(spCpTotal)}*');
+                                  lines.add('*TOTAL STAFF :- $memberCount*');
+                                  lines.add('*GRAND TOTAL :- ${amount(grandTotal)}*');
 
                                   final boys = event.boys;
                                   double boysTotal = 0;
@@ -739,20 +803,10 @@ class _EventsScreenState extends State<EventsScreen> {
                                       if (gpay.isNotEmpty) lines.add('Gpay :- $gpay');
                                     }
                                   }
-                                  var otherStaffTotal = 0.0;
-                                  final otherLines = <String>[];
-                                  for (final section in {'HOSTING': 'hosting', 'HOUSE KEEPING': 'housekeeping'}.entries) {
-                                    if (!event.staffList.any((s) => s.role == section.value)) continue;
-                                    final total = event.totalFor(section.value, event.taMultiplier);
-                                    otherStaffTotal += total;
-                                    otherLines.add('*${section.key} TOTAL :- ${amount(total)}*');
-                                  }
                                   lines.add('');
-                                  lines.add('*SP AND CP TOTAL :- ${amount(spCpTotal)}*');
-                                  lines.addAll(otherLines);
                                   lines.add('*BOYS TOTAL :- ${amount(boysTotal)}*');
                                   lines.add('');
-                                  lines.add('*TOTAL :- ${amount(spCpTotal + boysTotal + otherStaffTotal)}*');
+                                  lines.add('*TOTAL :- ${amount(grandTotal + boysTotal)}*');
                                   await Clipboard.setData(ClipboardData(text: lines.join('\n')));
                                   if (dialogContext.mounted) Navigator.pop(dialogContext);
                                   if (mounted) {
