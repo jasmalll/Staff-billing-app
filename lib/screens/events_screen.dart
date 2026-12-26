@@ -59,7 +59,7 @@ class _EventsScreenState extends State<EventsScreen> {
             _eventOptionTile(
               context: dialogContext,
               icon: Icons.description_outlined,
-              title: 'Event Details',
+              title: 'Office Bill',
               subtitle: 'Complete event information',
               onTap: () {
                 Navigator.pop(dialogContext);
@@ -81,7 +81,7 @@ class _EventsScreenState extends State<EventsScreen> {
             _eventOptionTile(
               context: dialogContext,
               icon: Icons.summarize_outlined,
-              title: 'Short Event Details',
+              title: 'Company Bill',
               subtitle: 'Wage and bill summary',
               onTap: () {
                 Navigator.pop(dialogContext);
@@ -841,7 +841,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   Future<void> _showEventDetails(CateringBill event) async {
     final summary = event.eventDetailsText(date: _date(event.date), money: _money);
-    await _showCopyDialog(title: 'Event Details', content: summary, successMessage: 'Event details copied');
+    await _showCopyDialog(title: 'Office Bill', content: summary, successMessage: 'Office Bill copied');
   }
 
   Future<void> _showShortEventDetails(CateringBill event) async {
@@ -860,7 +860,7 @@ class _EventsScreenState extends State<EventsScreen> {
         'Other expenses :- ${_money(event.otherExpenses)}\n\n'
         'Setting bill :- ${_money(event.settingExpenses)}\n\n'
         'Total bill :- ${_money(totalBill)}';
-    await _showCopyDialog(title: 'Short Event Details', content: summary, successMessage: 'Short event details copied');
+    await _showCopyDialog(title: 'Company Bill', content: summary, successMessage: 'Company Bill copied');
   }
 
   Future<void> _showCopyDialog({

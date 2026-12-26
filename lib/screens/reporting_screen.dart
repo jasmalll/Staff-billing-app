@@ -526,7 +526,7 @@ class _ReportingScreenState extends State<ReportingScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text('#${item.index} ${item.name}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         content: Text(
-          'Are you sure you want to remove this staff member?',
+          'Are you sure you want to delete this staff member?',
           style: TextStyle(fontSize: 13, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
         ),
         actions: [

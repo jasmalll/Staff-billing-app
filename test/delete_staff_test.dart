@@ -55,7 +55,7 @@ void main() {
   Future<void> tapDelete(WidgetTester tester, int row, String answer) async {
     await tester.tap(find.byIcon(Icons.delete_outline_rounded).at(row));
     await tester.pumpAndSettle();
-    expect(find.text('Are you sure you want to remove this staff member?'), findsOneWidget);
+    expect(find.text('Are you sure you want to delete this staff member?'), findsOneWidget);
     await tester.tap(find.text(answer));
     await tester.pumpAndSettle();
   }
