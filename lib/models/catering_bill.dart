@@ -41,6 +41,19 @@ class CateringBill {
        spCpWageBreakdown = spCpWageBreakdown ?? [],
        retiredNumbers = retiredNumbers ?? {};
 
+  /// Nothing has been entered. Defaults such as date or multiplier don't count.
+  bool get isBlank =>
+      staffList.isEmpty &&
+      auditoriumName.trim().isEmpty &&
+      eventName.trim().isEmpty &&
+      hostingCount == 0 &&
+      otherExpenses == 0 &&
+      settingExpenses == 0 &&
+      otherExpenseItems.isEmpty &&
+      spCpWageBreakdown.isEmpty &&
+      retiredNumbers.isEmpty &&
+      groupGpay.values.every((v) => v.trim().isEmpty);
+
   List<StaffItem> get boys => staffList.where((s) => s.role == 'boy').toList();
   List<StaffItem> get spList => staffList.where((s) => s.role == 'sp').toList();
   List<StaffItem> get cpList => staffList.where((s) => s.role == 'cp').toList();

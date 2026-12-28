@@ -16,7 +16,12 @@ class StorageService {
   /// Set when the Events screen edits an event, so the open bill stays in step.
   static final ValueNotifier<CateringBill?> editedEvent = ValueNotifier<CateringBill?>(null);
 
+  /// Announces a deletion so the shell can drop the bill it still holds.
+  static final ValueNotifier<String?> deletedBillId = ValueNotifier<String?>(null);
+  static final Set<String> _deletedBillIds = <String>{};
+
   static void _notifyDataRestored() {
+    _deletedBillIds.clear();
     dataRevision.value++;
     billsRevision.value++;
   }
@@ -70,7 +75,7 @@ class StorageService {
       return local.id == cloudBill.id;
     });
     var cloudWon = false;
-    if (index < 0) { values.insert(0, cloudBill.toJson()); cloudWon = true; }
+    if (index < 0) { values.insert(0, cloudBill.toJson()); cloudWon = true; _deletedBillIds.remove(cloudBill.id); }
     else {
       final local = CateringBill.fromJson(values[index]);
       if (cloudBill.updatedAt.isAfter(local.updatedAt)) { values[index] = cloudBill.toJson(); cloudWon = true; }
@@ -235,6 +240,7 @@ class StorageService {
   static Future<void> saveBill(CateringBill bill) async {
     bill.updatedAt = DateTime.now();
     final prefs = await SharedPreferences.getInstance();
+    if (_deletedBillIds.contains(bill.id)) return; // Stale save of a deleted bill.
     final List<String> list = prefs.getStringList(_billsKey) ?? [];
     int existingIdx = -1;
     for (int i = 0; i < list.length; i++) {
@@ -250,7 +256,9 @@ class StorageService {
     }
     await prefs.setStringList(_billsKey, list);
     _notifyBillsChanged();
+    if (_deletedBillIds.contains(bill.id)) return;
     await prefs.setString(_activeBillIdKey, bill.id);
+    if (_deletedBillIds.contains(bill.id)) return;
     // Durable local-first queue: the local write finishes before cloud sync starts.
     await _enqueueCloudSync('bill', bill.id, bill.toMap());
   }
@@ -273,6 +281,8 @@ class StorageService {
   }
 
   static Future<void> deleteBill(String id) async {
+    _deletedBillIds.add(id);
+    deletedBillId.value = id;
     final prefs = await SharedPreferences.getInstance();
     final List<String> list = prefs.getStringList(_billsKey) ?? [];
     final removed = list.map(CateringBill.fromJson).where((bill) => bill.id == id).toList();

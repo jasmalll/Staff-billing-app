@@ -101,6 +101,21 @@ class _OutingScreenState extends State<OutingScreen> {
     if (widget.multiplier != oldWidget.multiplier) {
       _multiplierCtrl.text = (widget.multiplier % 1 == 0) ? widget.multiplier.toInt().toString() : widget.multiplier.toString();
     }
+    if (widget.billId != oldWidget.billId) {
+      // Another event: drop every controller. Dispose after the fields detach.
+      final stale = _gpayControllers.values.toList();
+      _gpayControllers.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final c in stale) {
+          c.dispose();
+        }
+      });
+    }
+    // The same event may have been reloaded (e.g. backup restore).
+    _gpayControllers.forEach((k, c) {
+      final saved = widget.groupGpay[k] ?? '';
+      if (c.text.trim() != saved.trim()) c.text = saved;
+    });
     widget.groupGpay.forEach((k, v) {
       _gpayControllers.putIfAbsent(k, () => TextEditingController(text: v));
     });
