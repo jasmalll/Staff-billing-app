@@ -36,6 +36,7 @@ dependencies:
   shared_preferences: ^2.2.2
   supabase_flutter: ^2.9.1
   file_picker: ^10.3.10
+  file_saver: ^0.2.14
 
 
   # The following adds the Cupertino Icons font to your application.

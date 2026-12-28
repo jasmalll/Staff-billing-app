@@ -101,21 +101,6 @@ class _OutingScreenState extends State<OutingScreen> {
     if (widget.multiplier != oldWidget.multiplier) {
       _multiplierCtrl.text = (widget.multiplier % 1 == 0) ? widget.multiplier.toInt().toString() : widget.multiplier.toString();
     }
-    if (widget.billId != oldWidget.billId) {
-      // Another event: drop every controller. Dispose after the fields detach.
-      final stale = _gpayControllers.values.toList();
-      _gpayControllers.clear();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        for (final c in stale) {
-          c.dispose();
-        }
-      });
-    }
-    // The same event may have been reloaded (e.g. backup restore).
-    _gpayControllers.forEach((k, c) {
-      final saved = widget.groupGpay[k] ?? '';
-      if (c.text.trim() != saved.trim()) c.text = saved;
-    });
     widget.groupGpay.forEach((k, v) {
       _gpayControllers.putIfAbsent(k, () => TextEditingController(text: v));
     });
@@ -824,87 +809,81 @@ class _OutingScreenState extends State<OutingScreen> {
               ),
               child: Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                // Gives the tile a surface for its ink, inside the card decoration.
-                child: Material(
-                  type: MaterialType.transparency,
-                  borderRadius: BorderRadius.circular(11),
-                  clipBehavior: Clip.antiAlias,
-                  child: ExpansionTile(
-                    initiallyExpanded: false,
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                    childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                    title: Row(
-                      children: [
-                        Text(
-                          'Other expense breakdown',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-                        ),
-                        if (widget.otherExpenseItems.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '${widget.otherExpenseItems.length}',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () => _editOtherExpense(),
-                          icon: Icon(Icons.add, size: 15),
-                          label: Text('Add', style: TextStyle(fontSize: 11)),
-                        ),
-                        Icon(Icons.expand_more, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                      ],
-                    ),
+                child: ExpansionTile(
+                  initiallyExpanded: false,
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                  childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                  title: Row(
                     children: [
-                      Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
-                      const SizedBox(height: 4),
-                      if (widget.otherExpenseItems.isEmpty)
-                        Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text('Add named items such as Reporting charge ', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                      Text(
+                        'Other expense breakdown',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                      ),
+                      if (widget.otherExpenseItems.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                        )
-                      else
-                        ...widget.otherExpenseItems.asMap().entries.map((entry) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Row(
-                                children: [
-                                  Expanded(child: Text(entry.value['name']?.toString() ?? 'Expense', style: TextStyle(fontSize: 12))),
-                                  Text('${((entry.value['amount'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-                                    onPressed: () => _editOtherExpense(existing: entry.value, index: entry.key),
-                                    icon: Icon(Icons.edit_outlined, size: 15),
-                                  ),
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-                                    onPressed: () => _deleteOtherExpense(entry.key),
-                                    icon: Icon(Icons.delete_outline, size: 15, color: AppColors.dangerText(context)),
-                                  ),
-                                ],
-                              ),
-                            )),
+                          child: Text(
+                            '${widget.otherExpenseItems.length}',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _editOtherExpense(),
+                        icon: Icon(Icons.add, size: 15),
+                        label: Text('Add', style: TextStyle(fontSize: 11)),
+                      ),
+                      Icon(Icons.expand_more, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ],
+                  ),
+                  children: [
+                    Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
+                    const SizedBox(height: 4),
+                    if (widget.otherExpenseItems.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Add named items such as Reporting charge ', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                        ),
+                      )
+                    else
+                      ...widget.otherExpenseItems.asMap().entries.map((entry) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(entry.value['name']?.toString() ?? 'Expense', style: TextStyle(fontSize: 12))),
+                                Text('${((entry.value['amount'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                                  onPressed: () => _editOtherExpense(existing: entry.value, index: entry.key),
+                                  icon: Icon(Icons.edit_outlined, size: 15),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                                  onPressed: () => _deleteOtherExpense(entry.key),
+                                  icon: Icon(Icons.delete_outline, size: 15, color: AppColors.dangerText(context)),
+                                ),
+                              ],
+                            ),
+                          )),
+                  ],
                 ),
               ),
             ),

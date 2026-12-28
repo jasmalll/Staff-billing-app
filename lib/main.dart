@@ -134,37 +134,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
     });
   }
 
-  /// Returns every event-specific field to a blank, new event.
-  void _resetEventState() {
-    currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
-    auditoriumName = '';
-    eventName = '';
-    hostingCount = 0;
-    eventDate = DateTime.now();
-    otherExpenses = 0.0;
-    settingExpenses = 0.0;
-    otherExpenseItems = [];
-    taMultiplier = 3.0;
-    groupSize = 10;
-    groupGpay.clear();
-    retiredNumbers.clear();
-    sharedBoysList.clear();
-    sharedSpList.clear();
-    sharedCpList.clear();
-    sharedHostingList.clear();
-    sharedHouseKeepingList.clear();
-  }
-
-  void _onBillDeleted() {
-    if (!mounted || StorageService.deletedBillId.value != currentBillId) return;
-    _debounceSaveTimer?.cancel();
-    setState(_resetEventState);
-  }
-
   @override
   void initState() {
     super.initState();
-    StorageService.deletedBillId.addListener(_onBillDeleted);
     _restoreActiveBillFromStorage();
     StorageService.dataRevision.addListener(_onRestoredDataChanged);
     StorageService.editedEvent.addListener(_onEventEdited);
@@ -208,7 +180,25 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         sharedHouseKeepingList.addAll(active.houseKeepingList);
       });
     } else if (mounted) {
-      setState(_resetEventState);
+      setState(() {
+        currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
+        auditoriumName = '';
+        eventName = '';
+        hostingCount = 0;
+        eventDate = DateTime.now();
+        otherExpenses = 0;
+        settingExpenses = 0;
+        otherExpenseItems = [];
+        taMultiplier = 3.0;
+        groupSize = 10;
+        groupGpay.clear();
+        retiredNumbers.clear();
+        sharedBoysList.clear();
+        sharedSpList.clear();
+        sharedCpList.clear();
+        sharedHostingList.clear();
+        sharedHouseKeepingList.clear();
+      });
     }
   }
 
@@ -228,15 +218,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
         date: eventDate,
         otherExpenses: otherExpenses,
         settingExpenses: settingExpenses,
-        otherExpenseItems: List.of(otherExpenseItems),
+        otherExpenseItems: otherExpenseItems,
         taMultiplier: taMultiplier,
         groupSize: groupSize,
         staffList: _allStaff,
-        groupGpay: Map.of(groupGpay),
-        retiredNumbers: Map.of(retiredNumbers),
+        groupGpay: groupGpay,
+        retiredNumbers: retiredNumbers,
       );
-      // Never create a ghost event. Already stored events may be emptied.
-      if (stored.isEmpty && bill.isBlank) return;
       await StorageService.saveBill(bill);
     });
   }
@@ -269,13 +257,15 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
     }
 
     setState(() {
-      // A new bill must not inherit anything from the previous event.
-      if (!merge) _resetEventState();
       apply('boy', sharedBoysList, boys);
       apply('sp', sharedSpList, sp);
       apply('cp', sharedCpList, cp);
       apply('hosting', sharedHostingList, hosting);
       apply('housekeeping', sharedHouseKeepingList, houseKeeping);
+      if (!merge) {
+        currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
+        retiredNumbers.clear();
+      }
     });
     _triggerAutoSave();
   }
@@ -283,7 +273,23 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
   void _startNewWork() async {
     await StorageService.clearActiveBillTracking();
     setState(() {
-      _resetEventState();
+      currentBillId = DateTime.now().millisecondsSinceEpoch.toString();
+      auditoriumName = '';
+      eventName = '';
+      hostingCount = 0;
+      eventDate = DateTime.now();
+      otherExpenses = 0.0;
+      settingExpenses = 0.0;
+      otherExpenseItems = [];
+      taMultiplier = 3.0;
+      groupSize = 10;
+      groupGpay.clear();
+      retiredNumbers.clear();
+      sharedBoysList.clear();
+      sharedSpList.clear();
+      sharedCpList.clear();
+      sharedHostingList.clear();
+      sharedHouseKeepingList.clear();
       _currentIndex = 1;
     });
   }
@@ -326,7 +332,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> with SingleTi
   void dispose() {
     StorageService.dataRevision.removeListener(_onRestoredDataChanged);
     StorageService.editedEvent.removeListener(_onEventEdited);
-    StorageService.deletedBillId.removeListener(_onBillDeleted);
     _debounceSaveTimer?.cancel();
     _pageFade.dispose();
     super.dispose();
